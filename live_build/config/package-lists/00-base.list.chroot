@@ -2,8 +2,12 @@
 live-boot
 live-config
 live-config-systemd
+live-tools
+user-setup
 systemd-sysv
 sudo
+pkexec
+xdg-utils
 locales
 network-manager
 openssh-client
