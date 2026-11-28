@@ -21,18 +21,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    outputs:
+      variants: ${{ steps.set.outputs.variants }}
+    steps:
+      - id: set
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.variant }}" != "both" ]; then
+            echo "variants=[\"${{ inputs.variant }}\"]" >> "$GITHUB_OUTPUT"
+          else
+            echo 'variants=["ravana-os","ravana-os-nvidia"]' >> "$GITHUB_OUTPUT"
+          fi
+
   build:
     name: Build ${{ matrix.variant }}
+    needs: prepare
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    if: >-
-      github.event_name != 'workflow_dispatch' ||
-      inputs.variant == 'both' ||
-      inputs.variant == matrix.variant
     strategy:
       fail-fast: false
       matrix:
-        variant: [ravana-os, ravana-os-nvidia]
+        variant: ${{ fromJson(needs.prepare.outputs.variants) }}
     steps:
       - uses: actions/checkout@v7
 
