@@ -54,8 +54,9 @@ jobs:
             cat "work/${img}.ks"
           done
 
-          # Run mkksiso inside Fedora 45 container so lorax/xorriso match the ISO
-          podman run --rm --privileged \
+          # Run mkksiso inside Fedora 45 container with loop device access for mkefiboot
+          sudo modprobe loop || true
+          sudo podman run --rm --privileged \
             -v "$PWD/work:/work" \
             -v "$PWD/output:/output" \
             "registry.fedoraproject.org/fedora:${FEDORA_VER}" \
@@ -65,12 +66,13 @@ jobs:
                 name="$(basename "$ks" .ks)"
                 out="/output/${name}-netinst.iso"
                 mkksiso --ks "$ks" \
-                  --volid "RAVANA-OS" \
+                  -V "RAVANA-OS" \
                   "/work/'"${BASE_ISO}"'" \
                   "$out"
                 (cd /output && sha256sum "$(basename "$out")" > "$(basename "$out").sha256")
               done
             '
+          sudo chown -R "$(id -u):$(id -g)" work output
           ls -lh output
 
       - name: Upload ISO artifact
