@@ -13,6 +13,7 @@ kickoff.writeConfig("icon", "/usr/share/icons/hicolor/scalable/apps/ravana-logo.
 kickoff.writeConfig("favoritesPortedToKAstats", true);
 kickoff.writeConfig("favorites", [
     "install-ravana.desktop",
+    "ravana-update.desktop",
     "org.kde.konsole.desktop",
     "org.kde.dolphin.desktop",
     "firefox-esr.desktop",

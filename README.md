@@ -15,9 +15,9 @@ Boots straight into a live KDE Plasma 6 session and installs offline to SSD/NVMe
   - `podman`, `git`, `build-essential`, `neovim`, `tmux`, `ripgrep`, `fd` (`fd-find`), `fzf`, `bat`, `btop`, `fastfetch`, `starship`, `python3` (`pip`/`venv`), `nodejs`/`npm`, and `flatpak` (Flathub pre-configured).
 - **RAM, CPU & Battery Optimizations:**
   - `zram-tools` (`zstd` compressed RAM swap at 50%), `earlyoom` desktop-safe OOM guard, `tuned` + `tuned-ppd`, `irqbalance`, high `inotify` watcher limits (`524288`), `vm.max_map_count = 2147483642`, `kernel.nmi_watchdog = 0`, disabled KDE Baloo indexing, disabled `ModemManager` and `NetworkManager-wait-online`, plus `snd_hda_intel` battery powersave udev rules.
-- **Automatic Updates (System + Stable Ravana Releases):**
-  - `unattended-upgrades` automatically applies Debian 13 security & system updates (`OnlyOnACPower=true`, `Automatic-Reboot=false`, cleans unused kernels/deps), and `ravana-flatpak-update.timer` updates Flatpak apps daily in the background.
-  - `ravana-os-update.timer` (or `sudo ravana-update`) automatically upgrades installed PCs to new **stable** Ravana OS releases (`v*` tags via `.github/workflows/release.yml`), pulling updated UI themes, configs, and new packages cleanly via `ravana-os-system_<ver>_all.deb`. All update timers are skipped in live USB mode.
+- **User-Controlled Automatic Update Checks:**
+  - Checks daily in the background for new **stable** Ravana OS releases (`v*` tags via `.github/workflows/release.yml`) plus APT and Flatpak updates, and notifies you on the KDE desktop without forcing installs.
+  - Open **Ravana OS Update** from the app menu (or run `sudo ravana-update`) to review and apply updates, or pause/resume checks anytime (`sudo ravana-update --pause` / `--resume` / `--status`). Skipped in live USB mode.
 - **Direct NVIDIA Variant (`ravana-os-nvidia`):**
   - Pre-installs `nvidia-driver`, `nvidia-vulkan-icd`, `nvidia-settings`, `nvidia-drm.modeset=1`, RTD3 dynamic power management (`NVreg_DynamicPowerManagement=0x02`), and Wayland suspend VRAM preservation (`NVreg_PreserveVideoMemoryAllocations=1`).
 

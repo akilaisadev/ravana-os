@@ -64,8 +64,9 @@ fi
 
 if [ -d /run/systemd/system ]; then
     systemctl daemon-reload || true
-    systemctl enable unattended-upgrades.service ravana-flatpak-update.timer ravana-os-update.timer || true
-    systemctl start ravana-flatpak-update.timer ravana-os-update.timer || true
+    if [ ! -f /etc/ravana-update-paused ]; then
+        systemctl enable --now apt-daily.timer ravana-os-update.timer >/dev/null 2>&1 || true
+    fi
     sysctl --system >/dev/null 2>&1 || true
     udevadm control --reload >/dev/null 2>&1 || true
 fi

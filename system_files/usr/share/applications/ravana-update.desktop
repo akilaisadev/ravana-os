@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Ravana OS Update
+Comment=Check, apply, or pause Ravana OS and system updates
+Exec=/usr/local/bin/ravana-update
+Icon=/usr/share/icons/hicolor/scalable/apps/ravana-logo.svg
+Terminal=true
+Categories=System;Settings;

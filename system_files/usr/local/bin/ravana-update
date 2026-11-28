@@ -1,63 +1,203 @@
 #!/usr/bin/env bash
-# Check and apply new stable Ravana OS releases from GitHub Releases.
+# Ravana OS Update Manager:
+# - Checks automatically (via ravana-os-update.timer --notify) without forcing installs
+# - Lets the user review and proceed (`ravana-update`), pause (`--pause`), or resume (`--resume`)
 set -euo pipefail
 
 REPO="${RAVANA_REPO:-akilaisadev/ravana-os}"
 VERSION_FILE="/etc/ravana-version"
+PAUSE_FILE="/etc/ravana-update-paused"
 CURRENT_VER="0.0.0"
 [ -f "$VERSION_FILE" ] && CURRENT_VER="$(tr -d '[:space:]' < "$VERSION_FILE")"
 
-if [ "${1:-}" != "--check" ] && [ "$(id -u)" -ne 0 ]; then
-    exec sudo "$0" "$@"
-fi
+need_root() {
+    if [ "$(id -u)" -ne 0 ]; then
+        exec sudo "$0" "$@"
+    fi
+}
 
-API_URL="https://api.github.com/repos/${REPO}/releases/latest"
-RELEASE_JSON="$(curl -fsSL -H 'Accept: application/vnd.github+json' "$API_URL" 2>/dev/null || true)"
-if [ -z "$RELEASE_JSON" ]; then
-    echo "No stable Ravana OS release published yet."
-    exit 0
-fi
+is_paused() {
+    [ -f "$PAUSE_FILE" ]
+}
 
-read -r TAG DEB_URL SHA_URL < <(python3 -c '
+notify_desktop() {
+    local title="$1" body="$2"
+    command -v notify-send >/dev/null 2>&1 || return 0
+    while read -r uid user _; do
+        local bus="/run/user/${uid}/bus"
+        if [ -S "$bus" ]; then
+            runuser -u "$user" -- env DBUS_SESSION_BUS_ADDRESS="unix:path=${bus}" \
+                notify-send -a "Ravana OS" -i /usr/share/icons/hicolor/scalable/apps/ravana-logo.svg \
+                "$title" "$body" >/dev/null 2>&1 || true
+        fi
+    done < <(loginctl list-users --no-legend 2>/dev/null || true)
+}
+
+fetch_release_info() {
+    local json
+    json="$(curl -fsSL -H 'Accept: application/vnd.github+json' \
+        "https://api.github.com/repos/${REPO}/releases/latest" 2>/dev/null || true)"
+    if [ -z "$json" ]; then
+        echo "" "" ""
+        return 0
+    fi
+    python3 -c '
 import json, sys
 data = json.load(sys.stdin)
 tag = data.get("tag_name", "").lstrip("v")
 deb = next((a["browser_download_url"] for a in data.get("assets", []) if a["name"].endswith(".deb")), "")
 sha = next((a["browser_download_url"] for a in data.get("assets", []) if a["name"].endswith(".deb.sha256")), "")
 print(tag, deb, sha)
-' <<< "$RELEASE_JSON")
+' <<< "$json"
+}
 
-if [ -z "$TAG" ] || [ -z "$DEB_URL" ]; then
-    echo "Latest stable release has no .deb payload; skipping."
+count_apt_updates() {
+    apt-get -s upgrade 2>/dev/null | grep -c '^Inst ' || true
+}
+
+count_flatpak_updates() {
+    if command -v flatpak >/dev/null 2>&1; then
+        flatpak remote-ls --updates --columns=application 2>/dev/null | sed '/^$/d' | wc -l || echo 0
+    else
+        echo 0
+    fi
+}
+
+case "${1:-}" in
+    --pause)
+        need_root "$@"
+        date -Is > "$PAUSE_FILE"
+        systemctl stop apt-daily.timer ravana-os-update.timer >/dev/null 2>&1 || true
+        systemctl disable apt-daily.timer ravana-os-update.timer >/dev/null 2>&1 || true
+        echo "Ravana OS update checks paused. Run 'sudo ravana-update --resume' anytime to re-enable."
+        exit 0
+        ;;
+    --resume)
+        need_root "$@"
+        rm -f "$PAUSE_FILE"
+        systemctl enable --now apt-daily.timer ravana-os-update.timer >/dev/null 2>&1 || true
+        echo "Ravana OS update checks resumed."
+        exit 0
+        ;;
+    --status)
+        echo "Ravana OS version : v${CURRENT_VER}"
+        if is_paused; then
+            echo "Auto-check status : PAUSED (since $(cat "$PAUSE_FILE"))"
+        else
+            echo "Auto-check status : ACTIVE (check & notify only; never installs without permission)"
+        fi
+        exit 0
+        ;;
+esac
+
+if [ "${1:-}" = "--notify" ]; then
+    if is_paused || [ -e /run/live/medium ]; then
+        exit 0
+    fi
+    read -r TAG DEB_URL _ < <(fetch_release_info)
+    APT_CNT="$(count_apt_updates)"
+    FP_CNT="$(count_flatpak_updates)"
+    MSG=""
+    if [ -n "$TAG" ] && [ -n "$DEB_URL" ] && dpkg --compare-versions "$TAG" gt "$CURRENT_VER"; then
+        MSG="Ravana OS v${TAG} stable release is ready."
+    fi
+    if [ "$APT_CNT" -gt 0 ] || [ "$FP_CNT" -gt 0 ]; then
+        MSG="${MSG:+${MSG} }System updates: ${APT_CNT} APT, ${FP_CNT} Flatpak."
+    fi
+    if [ -n "$MSG" ]; then
+        notify_desktop "Updates Available" "${MSG} Run 'Ravana OS Update' to install or 'sudo ravana-update --pause' to pause."
+    fi
     exit 0
 fi
 
-if ! dpkg --compare-versions "$TAG" gt "$CURRENT_VER"; then
-    echo "Ravana OS is up to date (v${CURRENT_VER})."
+read -r TAG DEB_URL SHA_URL < <(fetch_release_info)
+HAS_RAVANA=0
+if [ -n "$TAG" ] && [ -n "$DEB_URL" ] && dpkg --compare-versions "$TAG" gt "$CURRENT_VER"; then
+    HAS_RAVANA=1
+fi
+
+if [ "${1:-}" != "--check" ]; then
+    need_root "$@"
+    if is_paused; then
+        echo "Note: automatic update checks are currently PAUSED."
+    fi
+    echo "Refreshing package lists..."
+    apt-get update -qq
+fi
+
+APT_CNT="$(count_apt_updates)"
+FP_CNT="$(count_flatpak_updates)"
+
+echo "=== Ravana OS Update Check (current: v${CURRENT_VER}) ==="
+if [ "$HAS_RAVANA" -eq 1 ]; then
+    echo "  * Ravana OS stable release : v${CURRENT_VER} -> v${TAG}"
+else
+    echo "  * Ravana OS stable release : up to date"
+fi
+echo "  * System packages (APT)    : ${APT_CNT} update(s)"
+echo "  * Flatpak apps             : ${FP_CNT} update(s)"
+
+if [ "$HAS_RAVANA" -eq 0 ] && [ "$APT_CNT" -eq 0 ] && [ "$FP_CNT" -eq 0 ]; then
+    echo "Everything is up to date."
     exit 0
 fi
 
-echo "New stable Ravana OS release available: v${CURRENT_VER} -> v${TAG}"
 if [ "${1:-}" = "--check" ]; then
     exit 0
 fi
 
-TMP_DIR="$(mktemp -d)"
-trap 'rm -rf "$TMP_DIR"' EXIT
-cd "$TMP_DIR"
+AUTO_YES=0
+[ "${1:-}" = "-y" ] || [ "${1:-}" = "--yes" ] && AUTO_YES=1
 
-DEB_FILE="$(basename "$DEB_URL")"
-curl -fsSL --retry 3 -o "$DEB_FILE" "$DEB_URL"
-if [ -n "$SHA_URL" ]; then
-    curl -fsSL --retry 3 -o "${DEB_FILE}.sha256" "$SHA_URL"
-    sha256sum -c "${DEB_FILE}.sha256"
+if [ "$AUTO_YES" -eq 0 ]; then
+    echo
+    read -r -p "Proceed with updates? [Y/n] (or 'p' to pause auto-checks): " ANS
+    case "${ANS:-y}" in
+        p|P)
+            date -Is > "$PAUSE_FILE"
+            systemctl disable --now apt-daily.timer ravana-os-update.timer >/dev/null 2>&1 || true
+            echo "Paused automatic update checks. Run 'sudo ravana-update --resume' anytime."
+            exit 0
+            ;;
+        n|N)
+            echo "Skipped updates for now."
+            exit 0
+            ;;
+        y|Y|"")
+            ;;
+        *)
+            echo "Cancelled."
+            exit 0
+            ;;
+    esac
 fi
 
 export DEBIAN_FRONTEND=noninteractive
-apt-get update
-apt-get install -y --allow-downgrades \
-    -o Dpkg::Options::="--force-confnew" \
-    -o Dpkg::Options::="--force-overwrite" \
-    "./${DEB_FILE}"
 
-echo "Updated Ravana OS to v${TAG}."
+if [ "$HAS_RAVANA" -eq 1 ]; then
+    TMP_DIR="$(mktemp -d)"
+    trap 'rm -rf "$TMP_DIR"' EXIT
+    DEB_FILE="$(basename "$DEB_URL")"
+    echo "Downloading Ravana OS v${TAG}..."
+    curl -fsSL --retry 3 -o "${TMP_DIR}/${DEB_FILE}" "$DEB_URL"
+    if [ -n "$SHA_URL" ]; then
+        curl -fsSL --retry 3 -o "${TMP_DIR}/${DEB_FILE}.sha256" "$SHA_URL"
+        (cd "$TMP_DIR" && sha256sum -c "${DEB_FILE}.sha256")
+    fi
+    apt-get install -y --allow-downgrades \
+        -o Dpkg::Options::="--force-confnew" \
+        -o Dpkg::Options::="--force-overwrite" \
+        "${TMP_DIR}/${DEB_FILE}"
+fi
+
+if [ "$APT_CNT" -gt 0 ]; then
+    apt-get upgrade -y
+    apt-get autoremove -y
+fi
+
+if [ "$FP_CNT" -gt 0 ] && command -v flatpak >/dev/null 2>&1; then
+    flatpak update -y --noninteractive
+    flatpak uninstall --unused -y --noninteractive || true
+fi
+
+echo "Done! Ravana OS updates completed."

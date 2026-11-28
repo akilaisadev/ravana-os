@@ -36,4 +36,5 @@ wireplumber
 papirus-icon-theme
 fonts-jetbrains-mono
 fonts-noto-color-emoji
+libnotify-bin
 firefox-esr

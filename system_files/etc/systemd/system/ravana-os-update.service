@@ -1,9 +1,9 @@
 [Unit]
-Description=Ravana OS stable release updater
+Description=Ravana OS automatic update check and notification
 ConditionPathExists=!/run/live/medium
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/bin/ravana-update
+ExecStart=/usr/local/bin/ravana-update --notify
