@@ -1,0 +1,59 @@
+name: Publish Stable Ravana OS Release
+
+# Push a version tag like `v1.0.0` (or run manually) to publish a stable release
+# consumed automatically by installed Ravana OS PCs via `ravana-update`.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Stable version (e.g. 1.0.0)
+        required: true
+        type: string
+
+jobs:
+  release:
+    name: Build and publish ravana-os-system
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Determine version
+        id: ver
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VER="${{ inputs.version }}"
+          else
+            VER="${GITHUB_REF_NAME}"
+          fi
+          VER="${VER#v}"
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VER" >> "$GITHUB_OUTPUT"
+
+      - name: Build ravana-os-system .deb
+        run: |
+          chmod +x scripts/build-deb.sh
+          scripts/build-deb.sh "${{ steps.ver.outputs.version }}"
+
+      - name: Publish stable GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: "Ravana OS ${{ steps.ver.outputs.tag }}"
+          prerelease: false
+          make_latest: true
+          body: |
+            Stable release **Ravana OS ${{ steps.ver.outputs.tag }}**.
+
+            Installed Ravana OS PCs update automatically via `ravana-os-update.timer`, or immediately with:
+            ```bash
+            sudo ravana-update
+            ```
+          files: |
+            output/ravana-os-system_*.deb
+            output/ravana-os-system_*.deb.sha256

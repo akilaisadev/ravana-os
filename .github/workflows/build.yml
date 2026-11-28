@@ -18,7 +18,7 @@ jobs:
       - name: Check shell scripts, JSON, YAML, and live-build layout
         run: |
           set -euo pipefail
-          for f in live_build/*.sh live_build/config/hooks/live/*.hook.chroot scripts/*.sh system_files/etc/profile.d/*.sh; do
+          for f in live_build/*.sh live_build/config/hooks/live/*.hook.chroot scripts/*.sh system_files/etc/profile.d/*.sh system_files/usr/local/bin/*; do
             echo "Checking $f"
             bash -n "$f"
           done
@@ -35,4 +35,7 @@ jobs:
           test -f live_build/config/package-lists/10-desktop-ui.list.chroot
           test -f live_build/config/package-lists/20-dev-perf.list.chroot
           test -f live_build/variants/nvidia.list
+          chmod +x scripts/build-deb.sh
+          scripts/build-deb.sh 0.0.0-ci
+          dpkg-deb --info output/ravana-os-system_0.0.0-ci_all.deb
           echo "All checks passed."

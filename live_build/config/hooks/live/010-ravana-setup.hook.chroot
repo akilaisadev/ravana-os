@@ -18,7 +18,9 @@ if ! command -v starship >/dev/null 2>&1; then
 fi
 
 # Enable core, dev, RAM, battery, auto-update, and display services
-for unit in NetworkManager.service sddm.service earlyoom.service zramswap.service tuned.service tuned-ppd.service irqbalance.service unattended-upgrades.service apt-daily.timer apt-daily-upgrade.timer ravana-flatpak-update.timer; do
+chmod +x /usr/local/bin/ravana-update || true
+printf '1.0.0\n' > /etc/ravana-version
+for unit in NetworkManager.service sddm.service earlyoom.service zramswap.service tuned.service tuned-ppd.service irqbalance.service unattended-upgrades.service apt-daily.timer apt-daily-upgrade.timer ravana-flatpak-update.timer ravana-os-update.timer; do
     if systemctl list-unit-files "$unit" --no-legend 2>/dev/null | grep -q .; then
         systemctl enable "$unit" || true
     fi
