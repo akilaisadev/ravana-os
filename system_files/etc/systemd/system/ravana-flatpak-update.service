@@ -1,0 +1,10 @@
+[Unit]
+Description=Ravana OS automatic Flatpak app updates
+ConditionPathExists=!/run/live/medium
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/flatpak update -y --noninteractive
+ExecStartPost=-/usr/bin/flatpak uninstall --unused -y --noninteractive

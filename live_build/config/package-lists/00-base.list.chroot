@@ -25,6 +25,7 @@ wget
 unzip
 rsync
 squashfs-tools
+unattended-upgrades
 
 # Filesystems and bootloaders (UEFI + BIOS + Btrfs + dual-boot)
 btrfs-progs

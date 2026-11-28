@@ -15,6 +15,8 @@ Boots straight into a live KDE Plasma 6 session and installs offline to SSD/NVMe
   - `podman`, `git`, `build-essential`, `neovim`, `tmux`, `ripgrep`, `fd` (`fd-find`), `fzf`, `bat`, `btop`, `fastfetch`, `starship`, `python3` (`pip`/`venv`), `nodejs`/`npm`, and `flatpak` (Flathub pre-configured).
 - **RAM, CPU & Battery Optimizations:**
   - `zram-tools` (`zstd` compressed RAM swap at 50%), `earlyoom` desktop-safe OOM guard, `tuned` + `tuned-ppd`, `irqbalance`, high `inotify` watcher limits (`524288`), `vm.max_map_count = 2147483642`, `kernel.nmi_watchdog = 0`, disabled KDE Baloo indexing, disabled `ModemManager` and `NetworkManager-wait-online`, plus `snd_hda_intel` battery powersave udev rules.
+- **Automatic Updates (Zero Surprises):**
+  - `unattended-upgrades` automatically applies Debian 13 security & system updates (`OnlyOnACPower=true`, `Automatic-Reboot=false`, cleans unused kernels/deps), and `ravana-flatpak-update.timer` updates Flatpak apps daily in the background (both skipped in live USB mode).
 - **Direct NVIDIA Variant (`ravana-os-nvidia`):**
   - Pre-installs `nvidia-driver`, `nvidia-vulkan-icd`, `nvidia-settings`, `nvidia-drm.modeset=1`, RTD3 dynamic power management (`NVreg_DynamicPowerManagement=0x02`), and Wayland suspend VRAM preservation (`NVreg_PreserveVideoMemoryAllocations=1`).
 
