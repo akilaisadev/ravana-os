@@ -9,6 +9,10 @@ on:
         type: choice
         options: [both, ravana-os, ravana-os-nvidia]
         default: both
+      publish_r2:
+        description: Upload unsplit ISO(s) to Cloudflare R2
+        type: boolean
+        default: true
       publish_release:
         description: Publish ISO(s) to GitHub Release (iso-latest)
         type: boolean
@@ -68,14 +72,14 @@ jobs:
           compression-level: 0
           retention-days: 14
 
-  release:
-    name: Publish GitHub Release
+  publish:
+    name: Publish ISO(s)
     needs: build
     if: >-
       always() &&
       !failure() &&
       !cancelled() &&
-      (github.event_name != 'workflow_dispatch' || inputs.publish_release)
+      (github.event_name != 'workflow_dispatch' || inputs.publish_r2 || inputs.publish_release)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -87,7 +91,26 @@ jobs:
           path: release-files
           merge-multiple: true
 
-      - name: Prepare release assets (split only if >= 2000 MB)
+      - name: Upload unsplit ISO(s) to Cloudflare R2
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.publish_r2 }}
+        env:
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          RCLONE_CONFIG_R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          RCLONE_CONFIG_R2_NO_CHECK_BUCKET: 'true'
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          if [ -z "${RCLONE_CONFIG_R2_ACCESS_KEY_ID}" ] || [ -z "${R2_BUCKET}" ]; then
+            echo "R2 secrets not configured; skipping R2 upload."
+            exit 0
+          fi
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends rclone
+          rclone copy release-files "r2:${R2_BUCKET}/" --s3-chunk-size 64M --transfers 4 -v
+
+      - name: Prepare GitHub Release assets (split only if >= 1950 MB)
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.publish_release }}
         run: |
           mkdir -p upload
           cd release-files
@@ -105,6 +128,7 @@ jobs:
           ls -lh ../upload
 
       - name: Publish to rolling GitHub Release
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.publish_release }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: iso-latest

@@ -32,7 +32,7 @@ Boots straight into a live KDE Plasma 6 session and installs offline to SSD/NVMe
 ## Cloud builds (GitHub Actions)
 
 - `.github/workflows/build.yml` runs fast CI validation on every push and pull request.
-- `.github/workflows/build-iso.yml` (Actions tab → *Run workflow*, plus weekly schedule) builds both **offline Live ISOs** (`ravana-os` and `ravana-os-nvidia`), uploads them as GitHub Actions artifacts, and publishes them to the rolling `iso-latest` GitHub Release.
+- `.github/workflows/build-iso.yml` (Actions tab → *Run workflow*, plus weekly schedule) builds both **offline Live ISOs** (`ravana-os` and `ravana-os-nvidia`), uploads unsplit ISOs directly to **Cloudflare R2** (when `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`, and `R2_BUCKET` repo secrets are set), uploads GitHub Actions artifacts, and publishes to the rolling `iso-latest` GitHub Release.
 
 ## Local build & QEMU test
 
