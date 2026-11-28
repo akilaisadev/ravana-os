@@ -1,0 +1,26 @@
+# Dev-first stack + RAM/CPU/Battery + Gaming utilities
+git
+build-essential
+neovim
+tmux
+ripgrep
+fd-find
+fzf
+bat
+btop
+fastfetch
+python3
+python3-pip
+python3-venv
+nodejs
+npm
+podman
+flatpak
+zram-tools
+earlyoom
+tuned
+tuned-ppd
+irqbalance
+gamemode
+mangohud
+mesa-vulkan-drivers

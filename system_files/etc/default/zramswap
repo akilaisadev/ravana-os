@@ -1,0 +1,4 @@
+# Ravana OS: zstd-compressed ZRAM swap via zram-tools
+ALGO=zstd
+PERCENT=50
+PRIORITY=100

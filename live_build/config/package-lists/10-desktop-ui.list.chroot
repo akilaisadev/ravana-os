@@ -1,0 +1,24 @@
+# Sleek KDE Plasma 6 desktop (minimal, no PIM/LibreOffice bloat)
+sddm
+sddm-theme-breeze
+kde-plasma-desktop
+kwin-wayland
+xwayland
+qt6-wayland
+dbus-user-session
+plasma-nm
+plasma-pa
+bluedevil
+polkit-kde-agent-1
+xdg-desktop-portal-kde
+konsole
+dolphin
+kate
+ark
+spectacle
+gwenview
+pipewire-audio
+wireplumber
+papirus-icon-theme
+fonts-jetbrains-mono
+firefox-esr

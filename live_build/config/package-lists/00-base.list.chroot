@@ -1,0 +1,39 @@
+# Core live-boot, installer, filesystems, and firmware (amd64)
+live-boot
+live-config
+live-config-systemd
+systemd-sysv
+sudo
+locales
+network-manager
+openssh-client
+ca-certificates
+curl
+wget
+unzip
+rsync
+squashfs-tools
+
+# Filesystems and bootloaders (UEFI + BIOS + Btrfs)
+btrfs-progs
+dosfstools
+e2fsprogs
+cryptsetup
+lvm2
+efibootmgr
+grub-efi-amd64
+grub-efi-amd64-bin
+grub-pc-bin
+shim-signed
+
+# Offline graphical installer
+calamares
+calamares-settings-debian
+
+# Hardware firmware & CPU microcode (non-free-firmware)
+firmware-linux
+firmware-iwlwifi
+firmware-realtek
+firmware-amd-graphics
+amd64-microcode
+intel-microcode

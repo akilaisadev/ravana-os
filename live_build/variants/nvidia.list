@@ -1,0 +1,5 @@
+# Direct NVIDIA support (added only for ravana-os-nvidia ISO)
+linux-headers-amd64
+nvidia-driver
+nvidia-vulkan-icd
+nvidia-settings

@@ -32,8 +32,7 @@ tasks.writeConfig("launchers", [
     "preferred://filemanager",
     "preferred://browser",
     "applications:org.kde.konsole.desktop",
-    "applications:code.desktop",
-    "applications:steam.desktop",
+    "applications:org.kde.kate.desktop",
     "applications:systemsettings.desktop"
 ]);
 

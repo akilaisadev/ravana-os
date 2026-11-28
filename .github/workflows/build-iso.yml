@@ -1,12 +1,11 @@
-name: Build Ravana OS netinstall ISO
+name: Build Ravana OS Offline ISO
 
-# Builds a lightweight (~1.2 GB) Fedora Everything graphical netinstall ISO
-# pre-configured to pull Ravana OS directly from GHCR during installation.
+# Builds 100% offline, live-bootable Debian 13 (Trixie) + KDE Plasma 6 + Calamares ISOs.
 on:
   workflow_dispatch:
     inputs:
       variant:
-        description: Which variant(s) to build
+        description: Which ISO variant(s) to build
         type: choice
         options: [both, ravana-os, ravana-os-nvidia]
         default: both
@@ -14,89 +13,104 @@ on:
         description: Publish ISO(s) to GitHub Release (iso-latest)
         type: boolean
         default: true
+  schedule:
+    - cron: '30 6 * * 0'   # weekly Sunday build
 
-env:
-  FEDORA_VER: '45'
-  BASE_ISO: Fedora-Everything-netinst-x86_64-45-1.4.iso
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  iso:
+  build:
+    name: Build ${{ matrix.variant }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    if: >-
+      github.event_name != 'workflow_dispatch' ||
+      inputs.variant == 'both' ||
+      inputs.variant == matrix.variant
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [ravana-os, ravana-os-nvidia]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Free disk space
+        uses: ublue-os/remove-unwanted-software@v9
+
+      - name: Build offline Live ISO (${{ matrix.variant }})
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          sudo modprobe loop || true
+          chmod +x scripts/*.sh live_build/*.sh live_build/config/hooks/live/*.hook.chroot
+          scripts/build-iso.sh
+          ls -lh output/
+
+      - name: Upload ISO artifact (${{ matrix.variant }})
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.variant }}-iso
+          path: |
+            output/${{ matrix.variant }}.iso
+            output/${{ matrix.variant }}.iso.sha256
+          compression-level: 0
+          retention-days: 14
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: >-
+      always() &&
+      !failure() &&
+      !cancelled() &&
+      (github.event_name != 'workflow_dispatch' || inputs.publish_release)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: write
-      packages: read
     steps:
-      - uses: actions/checkout@v7
-
-      - name: Download Fedora Everything netinstall ISO
-        run: |
-          mkdir -p work output
-          BASE_URL="https://dl.fedoraproject.org/pub/fedora/linux/releases/${FEDORA_VER}/Everything/x86_64/iso"
-          curl -fsSL --retry 3 -o "work/${BASE_ISO}" "${BASE_URL}/${BASE_ISO}"
-          curl -fsSL --retry 3 -o "work/CHECKSUM" "${BASE_URL}/Fedora-Everything-${FEDORA_VER}-1.4-x86_64-CHECKSUM"
-          (cd work && grep "${BASE_ISO}" CHECKSUM | sha256sum -c -)
-          ls -lh "work/${BASE_ISO}"
-
-      - name: Generate netinstall ISO(s) with mkksiso
-        run: |
-          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
-          if [ "${{ inputs.variant }}" = "both" ]; then
-            VARIANTS="ravana-os ravana-os-nvidia"
-          else
-            VARIANTS="${{ inputs.variant }}"
-          fi
-
-          # Prepare Kickstarts for each selected variant
-          for img in $VARIANTS; do
-            sed "s|@IMAGE_REF@|ghcr.io/$OWNER/$img:latest|g" disk_config/ravana.ks.in > "work/${img}.ks"
-            echo "=== ${img}.ks ==="
-            cat "work/${img}.ks"
-          done
-
-          # Run mkksiso inside Fedora 45 container with loop device access for mkefiboot
-          sudo modprobe loop || true
-          sudo podman run --rm --privileged \
-            -v "$PWD/work:/work" \
-            -v "$PWD/output:/output" \
-            "registry.fedoraproject.org/fedora:${FEDORA_VER}" \
-            bash -euo pipefail -c '
-              dnf install -y --setopt=install_weak_deps=False lorax xorriso isomd5sum
-              for ks in /work/*.ks; do
-                name="$(basename "$ks" .ks)"
-                out="/output/${name}-netinst.iso"
-                mkksiso --ks "$ks" \
-                  -V "RAVANA-OS" \
-                  "/work/'"${BASE_ISO}"'" \
-                  "$out"
-                (cd /output && sha256sum "$(basename "$out")" > "$(basename "$out").sha256")
-              done
-            '
-          sudo chown -R "$(id -u):$(id -g)" work output
-          ls -lh output
-
-      - name: Upload ISO artifact
-        uses: actions/upload-artifact@v7
+      - name: Download built ISO artifacts
+        uses: actions/download-artifact@v7
         with:
-          name: ravana-netinst-iso
-          path: output/*
-          compression-level: 0
-          retention-days: 14
+          path: release-files
+          merge-multiple: true
+
+      - name: Prepare release assets (split only if >= 2000 MB)
+        run: |
+          mkdir -p upload
+          cd release-files
+          for iso in *.iso; do
+            [ -f "$iso" ] || continue
+            size_mb=$(($(stat -c%s "$iso") / 1048576))
+            echo "$iso size: ${size_mb} MB"
+            cp "${iso}.sha256" ../upload/
+            if [ "$size_mb" -lt 1950 ]; then
+              cp "$iso" ../upload/
+            else
+              split -b 1900M "$iso" "../upload/${iso}.part_"
+            fi
+          done
+          ls -lh ../upload
 
       - name: Publish to rolling GitHub Release
-        if: ${{ inputs.publish_release }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: iso-latest
-          name: "Ravana OS Netinstall ISO (Latest)"
+          name: "Ravana OS Offline Live ISO (Latest)"
           prerelease: true
           make_latest: false
           body: |
-            Lightweight (~1.2 GB) graphical netinstall ISO for **Ravana OS** (Fedora ${{ env.FEDORA_VER }} / Bazzite DX base).
-            Requires an active internet connection (Ethernet or Wi-Fi in the installer) to pull the latest OS image from GHCR.
+            **100% Offline** Live KDE Plasma 6 + Calamares Installer ISO for **Ravana OS** (Debian 13 Trixie base).
+            Boots straight into a sleek dark KDE Plasma 6 live desktop and installs completely offline onto SSD/NVMe.
 
-            - `ravana-os-netinst.iso` — AMD / Intel GPUs
-            - `ravana-os-nvidia-netinst.iso` — NVIDIA GPUs (direct driver + RTD3 battery power management)
-          files: |
-            output/*.iso
-            output/*.sha256
+            - `ravana-os.iso` — AMD / Intel GPUs
+            - `ravana-os-nvidia.iso` — NVIDIA GPUs (`nvidia-driver` + `nvidia-vulkan-icd` + RTD3 battery power tuning)
+
+            If an ISO exceeds 1950 MB and was split into `.part_*` chunks:
+            ```bash
+            cat ravana-os.iso.part_* > ravana-os.iso
+            sha256sum -c ravana-os.iso.sha256
+            ```
+          files: upload/*
