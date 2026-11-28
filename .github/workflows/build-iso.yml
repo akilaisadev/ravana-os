@@ -1,56 +1,100 @@
-name: Build Ravana OS installer ISO
+name: Build Ravana OS netinstall ISO
 
-# Manual only: an ISO is ~8 GB, so build one when you actually need to install.
+# Builds a lightweight (~1.2 GB) Fedora Everything graphical netinstall ISO
+# pre-configured to pull Ravana OS directly from GHCR during installation.
 on:
   workflow_dispatch:
     inputs:
-      image:
-        description: Which variant
+      variant:
+        description: Which variant(s) to build
         type: choice
-        options: [ravana-os, ravana-os-nvidia]
-        default: ravana-os
+        options: [both, ravana-os, ravana-os-nvidia]
+        default: both
+      publish_release:
+        description: Publish ISO(s) to GitHub Release (iso-latest)
+        type: boolean
+        default: true
+
+env:
+  FEDORA_VER: '45'
+  BASE_ISO: Fedora-Everything-netinst-x86_64-45-1.4.iso
 
 jobs:
   iso:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     permissions:
-      contents: read
+      contents: write
       packages: read
     steps:
       - uses: actions/checkout@v7
 
-      - name: Free disk space
-        uses: ublue-os/remove-unwanted-software@v9
+      - name: Download Fedora Everything netinstall ISO
+        run: |
+          mkdir -p work output
+          BASE_URL="https://dl.fedoraproject.org/pub/fedora/linux/releases/${FEDORA_VER}/Everything/x86_64/iso"
+          curl -fsSL --retry 3 -o "work/${BASE_ISO}" "${BASE_URL}/${BASE_ISO}"
+          curl -fsSL --retry 3 -o "work/CHECKSUM" "${BASE_URL}/Fedora-Everything-${FEDORA_VER}-1.4-x86_64-CHECKSUM"
+          (cd work && grep "${BASE_ISO}" CHECKSUM | sha256sum -c -)
+          ls -lh "work/${BASE_ISO}"
 
-      - name: Prepare config
+      - name: Generate netinstall ISO(s) with mkksiso
         run: |
           OWNER="${GITHUB_REPOSITORY_OWNER,,}"
-          echo "IMAGE_REF=ghcr.io/$OWNER/${{ inputs.image }}:latest" >> "$GITHUB_ENV"
-          sed "s|@IMAGE_REF@|ghcr.io/$OWNER/${{ inputs.image }}:latest|" disk_config/iso.toml > /tmp/iso.toml
-          cat /tmp/iso.toml
+          if [ "${{ inputs.variant }}" = "both" ]; then
+            VARIANTS="ravana-os ravana-os-nvidia"
+          else
+            VARIANTS="${{ inputs.variant }}"
+          fi
 
-      - name: Build ISO
-        run: |
-          mkdir -p output
-          echo "${{ secrets.GITHUB_TOKEN }}" | sudo podman login ghcr.io -u "${{ github.actor }}" --password-stdin
-          sudo podman pull "$IMAGE_REF"
-          sudo podman run --rm --privileged --pull=newer \
-            --security-opt label=type:unconfined_t \
+          # Prepare Kickstarts for each selected variant
+          for img in $VARIANTS; do
+            sed "s|@IMAGE_REF@|ghcr.io/$OWNER/$img:latest|g" disk_config/ravana.ks.in > "work/${img}.ks"
+            echo "=== ${img}.ks ==="
+            cat "work/${img}.ks"
+          done
+
+          # Run mkksiso inside Fedora 45 container so lorax/xorriso match the ISO
+          podman run --rm --privileged \
+            -v "$PWD/work:/work" \
             -v "$PWD/output:/output" \
-            -v /tmp/iso.toml:/config.toml:ro \
-            -v /var/lib/containers/storage:/var/lib/containers/storage \
-            quay.io/centos-bootc/bootc-image-builder:latest \
-            --type anaconda-iso --rootfs btrfs --use-librepo=True "$IMAGE_REF"
-          sudo chown -R "$(id -u):$(id -g)" output
-          mv output/bootiso/install.iso "output/${{ inputs.image }}.iso"
-          (cd output && sha256sum "${{ inputs.image }}.iso" > "${{ inputs.image }}.iso.sha256")
+            "registry.fedoraproject.org/fedora:${FEDORA_VER}" \
+            bash -euo pipefail -c '
+              dnf install -y --setopt=install_weak_deps=False lorax xorriso isomd5sum
+              for ks in /work/*.ks; do
+                name="$(basename "$ks" .ks)"
+                out="/output/${name}-netinst.iso"
+                mkksiso --ks "$ks" \
+                  --volid "RAVANA-OS" \
+                  "/work/'"${BASE_ISO}"'" \
+                  "$out"
+                (cd /output && sha256sum "$(basename "$out")" > "$(basename "$out").sha256")
+              done
+            '
           ls -lh output
 
-      - uses: actions/upload-artifact@v7
+      - name: Upload ISO artifact
+        uses: actions/upload-artifact@v7
         with:
-          name: ${{ inputs.image }}-iso
-          path: |
-            output/${{ inputs.image }}.iso
-            output/${{ inputs.image }}.iso.sha256
+          name: ravana-netinst-iso
+          path: output/*
           compression-level: 0
-          retention-days: 7
+          retention-days: 14
+
+      - name: Publish to rolling GitHub Release
+        if: ${{ inputs.publish_release }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: iso-latest
+          name: "Ravana OS Netinstall ISO (Latest)"
+          prerelease: true
+          make_latest: false
+          body: |
+            Lightweight (~1.2 GB) graphical netinstall ISO for **Ravana OS** (Fedora ${{ env.FEDORA_VER }} / Bazzite DX base).
+            Requires an active internet connection (Ethernet or Wi-Fi in the installer) to pull the latest OS image from GHCR.
+
+            - `ravana-os-netinst.iso` — AMD / Intel GPUs
+            - `ravana-os-nvidia-netinst.iso` — NVIDIA GPUs (direct driver + RTD3 battery power management)
+          files: |
+            output/*.iso
+            output/*.sha256

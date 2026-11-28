@@ -1,0 +1,12 @@
+[General]
+ColorScheme=RavanaDark
+fixed=JetBrains Mono,10,-1,5,400,0,0,0,0,0
+
+[Icons]
+Theme=Papirus-Dark
+
+[KDE]
+AnimationDurationFactor=0.5
+LookAndFeelPackage=org.ravana.desktop
+SingleClick=false
+widgetStyle=Breeze

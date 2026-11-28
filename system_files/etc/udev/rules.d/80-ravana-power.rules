@@ -1,0 +1,3 @@
+# Ravana OS: Laptop battery optimizations (PCIe runtime PM & audio powersave on battery)
+ACTION=="change", SUBSYSTEM=="power_supply", ENV{POWER_SUPPLY_ONLINE}=="0", RUN+="/bin/sh -c 'echo 1 > /sys/module/snd_hda_intel/parameters/power_save 2>/dev/null || true'"
+ACTION=="change", SUBSYSTEM=="power_supply", ENV{POWER_SUPPLY_ONLINE}=="1", RUN+="/bin/sh -c 'echo 0 > /sys/module/snd_hda_intel/parameters/power_save 2>/dev/null || true'"

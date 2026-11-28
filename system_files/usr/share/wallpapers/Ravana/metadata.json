@@ -1,0 +1,11 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Ravana OS"
+            }
+        ],
+        "Id": "Ravana",
+        "Name": "Ravana Dark Grid"
+    }
+}

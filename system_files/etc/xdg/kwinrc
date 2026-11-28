@@ -1,0 +1,11 @@
+[Plugins]
+blurEnabled=true
+kwin4_effect_translucencyEnabled=true
+
+[Windows]
+BorderlessMaximizedWindows=false
+Placement=Centered
+
+[org.kde.kdecoration2]
+library=org.kde.breeze
+theme=Breeze

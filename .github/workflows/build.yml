@@ -3,7 +3,7 @@ name: Build Ravana OS image
 on:
   push:
     branches: [main]
-    paths-ignore: ['**/*.md', 'docs/**']
+    paths-ignore: ['**/*.md', 'docs/**', 'disk_config/**', '.github/workflows/build-iso.yml']
   pull_request:
     branches: [main]
   schedule:
@@ -21,6 +21,7 @@ jobs:
   build:
     name: Build ${{ matrix.image }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     permissions:
       contents: read
       packages: write
