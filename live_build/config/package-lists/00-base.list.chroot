@@ -1,4 +1,4 @@
-# Core live-boot, installer, filesystems, and firmware (amd64)
+# Core live-boot, installer, filesystems, networking, and firmware (amd64)
 live-boot
 live-config
 live-config-systemd
@@ -9,7 +9,15 @@ sudo
 pkexec
 xdg-utils
 locales
+keyboard-configuration
+iproute2
+udev
+polkitd
+libpam-systemd
 network-manager
+wpasupplicant
+wireless-regdb
+dnsmasq-base
 openssh-client
 ca-certificates
 curl
@@ -18,7 +26,7 @@ unzip
 rsync
 squashfs-tools
 
-# Filesystems and bootloaders (UEFI + BIOS + Btrfs)
+# Filesystems and bootloaders (UEFI + BIOS + Btrfs + dual-boot)
 btrfs-progs
 dosfstools
 e2fsprogs
@@ -28,6 +36,7 @@ efibootmgr
 grub-efi-amd64
 grub-efi-amd64-bin
 grub-pc-bin
+os-prober
 shim-signed
 
 # Offline graphical installer

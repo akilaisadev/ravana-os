@@ -3,3 +3,5 @@ linux-headers-amd64
 nvidia-driver
 nvidia-vulkan-icd
 nvidia-settings
+nvidia-persistenced
+libnvidia-cfg1

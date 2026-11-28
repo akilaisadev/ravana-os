@@ -15,6 +15,12 @@ python3-venv
 nodejs
 npm
 podman
+buildah
+uidmap
+passt
+slirp4netns
+catatonit
+containers-storage
 flatpak
 zram-tools
 earlyoom
