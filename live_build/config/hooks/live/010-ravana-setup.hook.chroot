@@ -50,12 +50,13 @@ if [ -f /etc/os-release ]; then
     sed -i 's|^PRETTY_NAME=.*|PRETTY_NAME="Ravana OS 1.0 (Debian 13 Trixie)"|; s|^NAME=.*|NAME="Ravana OS"|' /etc/os-release
 fi
 
-# Put "Install Ravana OS" Calamares launcher on live desktop
+# Put "Install Ravana OS" Calamares launcher on live desktop and app menu
 mkdir -p /etc/skel/Desktop
 for desktop_file in /usr/share/applications/install-debian.desktop /usr/share/applications/calamares.desktop; do
     if [ -f "$desktop_file" ]; then
-        cp "$desktop_file" /etc/skel/Desktop/install-ravana.desktop
-        sed -i 's|^Name=.*|Name=Install Ravana OS|' /etc/skel/Desktop/install-ravana.desktop
+        cp "$desktop_file" /usr/share/applications/install-ravana.desktop
+        sed -i 's|^Name=.*|Name=Install Ravana OS|; s|^Icon=.*|Icon=/usr/share/icons/hicolor/scalable/apps/ravana-logo.svg|' /usr/share/applications/install-ravana.desktop
+        cp /usr/share/applications/install-ravana.desktop /etc/skel/Desktop/install-ravana.desktop
         chmod +x /etc/skel/Desktop/install-ravana.desktop
         break
     fi
@@ -73,4 +74,5 @@ fi
 
 # Refresh icon and font caches
 gtk-update-icon-cache -f /usr/share/icons/Papirus-Dark || true
+gtk-update-icon-cache -f /usr/share/icons/hicolor || true
 fc-cache -f || true

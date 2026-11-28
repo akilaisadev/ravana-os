@@ -1,0 +1,7 @@
+[Common]
+DrawBorderOnMaximizedWindows=false
+OutlineCloseButton=false
+
+[Windeco]
+BorderSize=BorderNone
+DrawBackgroundGradient=false

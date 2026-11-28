@@ -1,3 +1,7 @@
+[Effect-blur]
+BlurStrength=11
+NoiseStrength=2
+
 [Plugins]
 blurEnabled=true
 kwin4_effect_translucencyEnabled=true
@@ -7,5 +11,7 @@ BorderlessMaximizedWindows=false
 Placement=Centered
 
 [org.kde.kdecoration2]
+BorderSize=None
+BorderSizeAuto=false
 library=org.kde.breeze
 theme=Breeze
