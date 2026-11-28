@@ -107,7 +107,8 @@ jobs:
             exit 0
           fi
           sudo apt-get update && sudo apt-get install -y --no-install-recommends rclone
-          rclone copy release-files "r2:${R2_BUCKET}/" --s3-chunk-size 64M --transfers 4 -v
+          rclone copy release-files "r2:${R2_BUCKET}/" --s3-no-head --s3-chunk-size 64M --transfers 4 -v
+          rclone lsf "r2:${R2_BUCKET}/" --format pst
 
       - name: Prepare GitHub Release assets (split only if >= 1950 MB)
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.publish_release }}
