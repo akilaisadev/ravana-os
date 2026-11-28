@@ -1,21 +1,31 @@
-[kdeglobals][KDE]
-widgetStyle=Breeze
-
 [kdeglobals][General]
 ColorScheme=RavanaDark
+font=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+menuFont=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+toolBarFont=Inter,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+smallestReadableFont=Inter,8,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+fixed=JetBrains Mono,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+
+[kdeglobals][WM]
+activeFont=Inter,10,-1,5,600,0,0,0,0,0,0,0,0,0,0,1
 
 [kdeglobals][Icons]
 Theme=Papirus-Dark
 
-[plasmarc][Theme]
-name=breeze-dark
+[kdeglobals][KDE]
+widgetStyle=Breeze
+
+[kcminputrc][Mouse]
+cursorTheme=breeze_cursors
 
 [kwinrc][org.kde.kdecoration2]
 library=org.kde.breeze
 theme=Breeze
+ButtonsOnLeft=XIA
+ButtonsOnRight=
 
-[Wallpaper]
-defaultWallpaperTheme=Ravana
-defaultFileSuffix=.svg
-defaultWidth=3840
-defaultHeight=2160
+[plasmarc][Theme]
+name=default
+
+[KSplash]
+Theme=org.kde.breeze.desktop

@@ -1,16 +1,14 @@
 {
     "KPackageStructure": "Plasma/LookAndFeel",
     "KPlugin": {
-        "Authors": [
-            {
-                "Name": "Ravana OS"
-            }
-        ],
+        "Authors": [{ "Name": "Ravana OS" }],
         "Category": "",
-        "Description": "Sleek dev-first dark Plasma 6 desktop with top bar and auto-dodging dock",
+        "Description": "Ravana OS desktop: top bar, floating dock, crimson accents",
         "Id": "org.ravana.desktop",
-        "License": "MIT",
-        "Name": "Ravana Dark"
+        "License": "GPL-2.0-or-later",
+        "Name": "Ravana",
+        "Version": "0.1",
+        "Website": "https://github.com/opensause-com/ravana-os"
     },
     "X-Plasma-APIVersion": "2"
 }

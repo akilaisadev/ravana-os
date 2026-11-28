@@ -47,9 +47,15 @@ else
     rm -f /etc/modprobe.d/nvidia-power.conf
 fi
 
-# Ravana OS branding
+# Ravana OS branding & Plymouth boot splash
 if [ -f /etc/os-release ]; then
     sed -i 's|^PRETTY_NAME=.*|PRETTY_NAME="Ravana OS 1.0 (Debian 13 Trixie)"|; s|^NAME=.*|NAME="Ravana OS"|' /etc/os-release
+    grep -q '^LOGO=' /etc/os-release && sed -i 's|^LOGO=.*|LOGO="ravana-logo"|' /etc/os-release || echo 'LOGO="ravana-logo"' >> /etc/os-release
+fi
+
+if [ -d /usr/share/plymouth/themes/spinner ] && [ -f /usr/share/ravana/plymouth-watermark.png ]; then
+    install -m 0644 /usr/share/ravana/plymouth-watermark.png /usr/share/plymouth/themes/spinner/watermark.png
+    plymouth-set-default-theme spinner || true
 fi
 
 # Put "Install Ravana OS" Calamares launcher on live desktop and app menu
@@ -57,7 +63,7 @@ mkdir -p /etc/skel/Desktop
 for desktop_file in /usr/share/applications/install-debian.desktop /usr/share/applications/calamares.desktop; do
     if [ -f "$desktop_file" ]; then
         cp "$desktop_file" /usr/share/applications/install-ravana.desktop
-        sed -i 's|^Name=.*|Name=Install Ravana OS|; s|^Icon=.*|Icon=/usr/share/icons/hicolor/scalable/apps/ravana-logo.svg|' /usr/share/applications/install-ravana.desktop
+        sed -i 's|^Name=.*|Name=Install Ravana OS|; s|^Icon=.*|Icon=ravana-logo|' /usr/share/applications/install-ravana.desktop
         cp /usr/share/applications/install-ravana.desktop /etc/skel/Desktop/install-ravana.desktop
         chmod +x /etc/skel/Desktop/install-ravana.desktop
         break

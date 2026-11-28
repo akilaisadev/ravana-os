@@ -1,35 +1,35 @@
 [Background]
-Color=11,16,27
+Color=12,12,14
 
 [BackgroundFaint]
-Color=7,11,20
+Color=9,9,11
 
 [BackgroundIntense]
-Color=17,24,39
+Color=18,18,20
 
 [Color0]
-Color=30,41,59
+Color=34,34,39
 
 [Color0Faint]
-Color=15,23,42
+Color=18,18,20
 
 [Color0Intense]
-Color=100,116,139
+Color=113,113,122
 
 [Color1]
-Color=248,113,113
+Color=210,31,60
 
 [Color1Intense]
-Color=252,165,165
+Color=255,90,102
 
 [Color2]
-Color=52,211,153
+Color=63,185,80
 
 [Color2Intense]
 Color=110,231,183
 
 [Color3]
-Color=251,191,36
+Color=242,169,59
 
 [Color3Intense]
 Color=253,224,71
@@ -41,10 +41,10 @@ Color=96,165,250
 Color=147,197,253
 
 [Color5]
-Color=167,139,250
+Color=224,122,154
 
 [Color5Intense]
-Color=196,181,253
+Color=244,180,200
 
 [Color6]
 Color=56,189,248
@@ -53,23 +53,23 @@ Color=56,189,248
 Color=125,211,252
 
 [Color7]
-Color=226,232,240
+Color=245,245,247
 
 [Color7Intense]
-Color=248,250,252
+Color=255,255,255
 
 [Foreground]
-Color=226,232,240
+Color=245,245,247
 
 [ForegroundFaint]
-Color=148,163,184
+Color=161,161,170
 
 [ForegroundIntense]
-Color=248,250,252
+Color=255,255,255
 
 [General]
 Blur=true
 ColorRandomization=false
 Description=Ravana Dark
-Opacity=0.92
+Opacity=0.88
 Wallpaper=

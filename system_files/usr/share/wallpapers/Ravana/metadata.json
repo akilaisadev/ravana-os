@@ -1,11 +1,8 @@
 {
-    "KPlugin": {
-        "Authors": [
-            {
-                "Name": "Ravana OS"
-            }
-        ],
-        "Id": "Ravana",
-        "Name": "Ravana Dark Grid"
-    }
+  "KPlugin": {
+    "Authors": [{"Name": "Ravana OS"}],
+    "Id": "Ravana",
+    "License": "CC-BY-SA-4.0",
+    "Name": "Ravana"
+  }
 }

@@ -3,5 +3,5 @@ DrawBorderOnMaximizedWindows=false
 OutlineCloseButton=false
 
 [Windeco]
-BorderSize=BorderNone
+BorderSize=BorderNormal
 DrawBackgroundGradient=false

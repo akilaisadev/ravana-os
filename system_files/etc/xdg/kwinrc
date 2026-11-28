@@ -1,17 +1,30 @@
 [Effect-blur]
 BlurStrength=11
-NoiseStrength=2
+NoiseStrength=0
+
+[Effect-overview]
+BorderActivate=9
+
+[ElectricBorders]
+TopLeft=Overview
 
 [Plugins]
 blurEnabled=true
-kwin4_effect_translucencyEnabled=true
+contrastEnabled=true
+kwin4_effect_squashEnabled=false
+kwin4_effect_translucencyEnabled=false
+magiclampEnabled=true
+overviewEnabled=true
+squashEnabled=false
+wobblywindowsEnabled=false
 
 [Windows]
 BorderlessMaximizedWindows=false
 Placement=Centered
 
 [org.kde.kdecoration2]
-BorderSize=None
-BorderSizeAuto=false
+BorderSize=Normal
+ButtonsOnLeft=XIA
+ButtonsOnRight=
 library=org.kde.breeze
 theme=Breeze

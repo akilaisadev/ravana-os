@@ -34,7 +34,10 @@ gwenview
 pipewire-audio
 wireplumber
 papirus-icon-theme
+fonts-inter
 fonts-jetbrains-mono
 fonts-noto-color-emoji
 libnotify-bin
+plymouth
+plymouth-themes
 firefox-esr
