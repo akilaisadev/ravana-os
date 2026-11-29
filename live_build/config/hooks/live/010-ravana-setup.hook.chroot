@@ -133,7 +133,11 @@ if command -v flatpak >/dev/null 2>&1; then
     flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
 fi
 
-# Refresh icon and font caches
+# Refresh icon, desktop menu, and font caches
+if [ -f /etc/xdg/menus/plasma-applications.menu ] && [ ! -e /etc/xdg/menus/applications.menu ]; then
+    ln -sf plasma-applications.menu /etc/xdg/menus/applications.menu
+fi
 gtk-update-icon-cache -f /usr/share/icons/Papirus-Dark || true
 gtk-update-icon-cache -f /usr/share/icons/hicolor || true
+XDG_MENU_PREFIX=plasma- kbuildsycoca6 --noincremental >/dev/null 2>&1 || true
 fc-cache -f || true

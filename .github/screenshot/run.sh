@@ -12,6 +12,11 @@ id ravana >/dev/null 2>&1 || useradd -m -s /bin/bash -k /etc/skel ravana
 cp -a /etc/skel/. /home/ravana/ 2>/dev/null || true
 install -d -m 700 -o ravana -g ravana /tmp/xdg-ravana
 
+if [ -f /etc/xdg/menus/plasma-applications.menu ] && [ ! -e /etc/xdg/menus/applications.menu ]; then
+    ln -sf plasma-applications.menu /etc/xdg/menus/applications.menu
+fi
+gtk-update-icon-cache -f /usr/share/icons/hicolor >/dev/null 2>&1 || true
+
 if ! command -v Xvfb >/dev/null 2>&1 || ! command -v import >/dev/null 2>&1; then
     DEBIAN_FRONTEND=noninteractive apt-get update -qq
     DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends xvfb imagemagick x11-utils >/dev/null
@@ -39,7 +44,17 @@ for d in /usr/libexec/kactivitymanagerd /usr/lib/x86_64-linux-gnu/libexec/kactiv
     [ -x "$d" ] && { "$d" >/dev/null 2>&1 & break; }
 done
 /usr/bin/kded6 >/dev/null 2>&1 &
+kbuildsycoca6 --noincremental >/dev/null 2>&1 || true
 sleep 2
+
+# Capture startup login splash animation (KSplash)
+if command -v ksplashqml >/dev/null 2>&1; then
+    ksplashqml org.ravana.desktop --test >/dev/null 2>&1 &
+    KSPID=$!
+    shot 00-startup-splash 3
+    kill "$KSPID" 2>/dev/null || true
+    sleep 1
+fi
 
 plasmashell --no-respawn >"$OUT/plasmashell.log" 2>&1 &
 for _ in $(seq 1 45); do
@@ -128,6 +143,7 @@ timeout 300 runuser -u ravana -- env -i \
     PATH=/usr/local/bin:/usr/bin:/bin \
     DISPLAY=:99 XDG_RUNTIME_DIR=/tmp/xdg-ravana \
     XDG_SESSION_TYPE=x11 XDG_CURRENT_DESKTOP=KDE KDE_FULL_SESSION=true KDE_SESSION_VERSION=6 \
+    XDG_MENU_PREFIX=plasma- GTK_THEME=Breeze-Dark \
     QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 LANG=en_US.UTF-8 \
     dbus-run-session -- /home/ravana/session.sh >"$OUT/session.log" 2>&1 || true
 
