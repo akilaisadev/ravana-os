@@ -44,7 +44,7 @@ else
     BOOT_EXTRA=""
 fi
 
-chmod +x "$WORK_DIR/config/hooks/live/"*.hook.chroot || true
+chmod +x "$WORK_DIR/config/hooks/live/"*.hook.chroot "$WORK_DIR/config/hooks/live/"*.binary 2>/dev/null || true
 
 lb config noauto \
     --mode debian \

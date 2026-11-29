@@ -1,5 +1,5 @@
 [General]
-LogoPath=/usr/share/pixmaps/ravana-logo.png
+LogoPath=/usr/share/pixmaps/ravana-os.png
 Name=Ravana OS
-Variant=Dev + Gaming
+Variant=Dev + Gaming 1.0
 Website=https://github.com/akilaisadev/ravana-os

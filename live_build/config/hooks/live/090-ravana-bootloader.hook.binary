@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Rebrand GRUB EFI and ISOLINUX live boot screens in binary/ before ISO creation.
+set -euo pipefail
+
+SPLASH="../config/includes.chroot/usr/share/ravana/boot-splash.png"
+if [ -f "$SPLASH" ]; then
+    [ -d boot/grub ] && cp -f "$SPLASH" boot/grub/splash.png
+    [ -d isolinux ] && cp -f "$SPLASH" isolinux/splash.png
+fi
+
+if [ -f boot/grub/grub.cfg ]; then
+    sed -i \
+        -e 's|"Live system (amd64)"|"Ravana OS 1.0 (Live Desktop)"|g' \
+        -e 's|"Live system (amd64 fail-safe mode)"|"Ravana OS 1.0 (Safe Graphics)"|g' \
+        boot/grub/grub.cfg
+fi
+
+if [ -f isolinux/live.cfg ]; then
+    sed -i \
+        -e 's|menu label \^Live system (amd64)|menu label ^Ravana OS 1.0 (Live Desktop)|g' \
+        -e 's|menu label Live system (amd64 fail-safe mode)|menu label Ravana OS 1.0 (Safe Graphics)|g' \
+        isolinux/live.cfg
+fi
+
+if [ -f isolinux/menu.cfg ]; then
+    sed -i 's|^menu title .*|menu title Ravana OS 1.0|g' isolinux/menu.cfg
+fi

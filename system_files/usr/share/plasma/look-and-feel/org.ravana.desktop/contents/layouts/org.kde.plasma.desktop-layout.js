@@ -17,7 +17,7 @@ bar.floating = true;
 
 var launcher = bar.addWidget("org.kde.plasma.kickoff");
 launcher.currentConfigGroup = ["General"];
-launcher.writeConfig("icon", "ravana-logo-symbolic");
+launcher.writeConfig("icon", "ravana-logo");
 launcher.writeConfig("favoritesPortedToKAstats", true);
 launcher.writeConfig("favorites", [
     "install-ravana.desktop",

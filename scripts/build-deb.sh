@@ -58,8 +58,14 @@ if ! dpkg -s nvidia-driver >/dev/null 2>&1; then
 fi
 
 # Update branding version
-if [ -f /etc/os-release ]; then
-    sed -i "s|^PRETTY_NAME=.*|PRETTY_NAME=\"Ravana OS ${VER} (Debian 13 Trixie)\"|; s|^NAME=.*|NAME=\"Ravana OS\"|" /etc/os-release
+for osr in /etc/os-release /usr/lib/os-release; do
+    if [ -f "$osr" ] && [ ! -L "$osr" ]; then
+        sed -i "s|^PRETTY_NAME=.*|PRETTY_NAME=\"Ravana OS ${VER}\"|; s|^NAME=.*|NAME=\"Ravana OS\"|" "$osr"
+        grep -q '^LOGO=' "$osr" && sed -i 's|^LOGO=.*|LOGO="ravana-os"|' "$osr" || echo 'LOGO="ravana-os"' >> "$osr"
+    fi
+done
+if [ -d /usr/share/plymouth/themes/ravana ] && command -v plymouth-set-default-theme >/dev/null 2>&1; then
+    plymouth-set-default-theme ravana >/dev/null 2>&1 || true
 fi
 
 if [ -d /run/systemd/system ]; then

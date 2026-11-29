@@ -47,15 +47,36 @@ else
     rm -f /etc/modprobe.d/nvidia-power.conf
 fi
 
-# Ravana OS branding & Plymouth boot splash
-if [ -f /etc/os-release ]; then
-    sed -i 's|^PRETTY_NAME=.*|PRETTY_NAME="Ravana OS 1.0 (Debian 13 Trixie)"|; s|^NAME=.*|NAME="Ravana OS"|' /etc/os-release
-    grep -q '^LOGO=' /etc/os-release && sed -i 's|^LOGO=.*|LOGO="ravana-logo"|' /etc/os-release || echo 'LOGO="ravana-logo"' >> /etc/os-release
-fi
+# Ravana OS branding, os-release, issue, and Plymouth boot splash
+for osr in /etc/os-release /usr/lib/os-release; do
+    if [ -f "$osr" ] && [ ! -L "$osr" ]; then
+        sed -i 's|^PRETTY_NAME=.*|PRETTY_NAME="Ravana OS 1.0"|; s|^NAME=.*|NAME="Ravana OS"|' "$osr"
+        for kv in \
+            'LOGO="ravana-os"' \
+            'ANSI_COLOR="0;38;2;210;31;60"' \
+            'HOME_URL="https://github.com/akilaisadev/ravana-os"' \
+            'SUPPORT_URL="https://github.com/akilaisadev/ravana-os"' \
+            'BUG_REPORT_URL="https://github.com/akilaisadev/ravana-os/issues"'; do
+            key="${kv%%=*}"
+            grep -q "^${key}=" "$osr" && sed -i "s|^${key}=.*|${kv}|" "$osr" || echo "${kv}" >> "$osr"
+        done
+    fi
+done
+printf 'Ravana OS 1.0 \\n \\l\n' > /etc/issue
+printf 'Ravana OS 1.0\n' > /etc/issue.net
 
-if [ -d /usr/share/plymouth/themes/spinner ] && [ -f /usr/share/ravana/plymouth-watermark.png ]; then
-    install -m 0644 /usr/share/ravana/plymouth-watermark.png /usr/share/plymouth/themes/spinner/watermark.png
-    plymouth-set-default-theme spinner || true
+# Custom Ravana Plymouth two-step theme (exact crown + glow + wordmark)
+if [ -d /usr/share/plymouth/themes/ravana ]; then
+    if [ -d /usr/share/plymouth/themes/spinner ]; then
+        for f in /usr/share/plymouth/themes/spinner/*.png; do
+            case "$(basename "$f")" in
+                throbber-*|animation-*|watermark.png|background*.png) ;;
+                *) cp -n "$f" /usr/share/plymouth/themes/ravana/ || true ;;
+            esac
+        done
+    fi
+    plymouth-set-default-theme ravana || true
+    update-initramfs -u -k all || true
 fi
 
 # Put "Install Ravana OS" Calamares launcher on live desktop and app menu
@@ -63,16 +84,41 @@ mkdir -p /etc/skel/Desktop
 for desktop_file in /usr/share/applications/install-debian.desktop /usr/share/applications/calamares.desktop; do
     if [ -f "$desktop_file" ]; then
         cp "$desktop_file" /usr/share/applications/install-ravana.desktop
-        sed -i 's|^Name=.*|Name=Install Ravana OS|; s|^Icon=.*|Icon=ravana-logo|' /usr/share/applications/install-ravana.desktop
+        sed -i 's|^Name=.*|Name=Install Ravana OS|; s|^Icon=.*|Icon=ravana-os|' /usr/share/applications/install-ravana.desktop
         cp /usr/share/applications/install-ravana.desktop /etc/skel/Desktop/install-ravana.desktop
         chmod +x /etc/skel/Desktop/install-ravana.desktop
         break
     fi
 done
 
-# Customize Calamares product name if Debian branding file is present
-if [ -f /etc/calamares/branding/debian/branding.desc ]; then
-    sed -i 's|Debian GNU/Linux|Ravana OS|g; s|Debian|Ravana OS|g' /etc/calamares/branding/debian/branding.desc || true
+# Rebrand Calamares product strings, URLs, colors, slideshow, and artwork
+CAL_DIR=/etc/calamares/branding/debian
+if [ -d "$CAL_DIR" ]; then
+    [ -f /usr/share/ravana/calamares/ravana-logo.png ] && install -m 0644 /usr/share/ravana/calamares/ravana-logo.png "$CAL_DIR/debian-logo.png"
+    [ -f /usr/share/ravana/calamares/welcome.png ] && install -m 0644 /usr/share/ravana/calamares/welcome.png "$CAL_DIR/welcome.png"
+    [ -f /usr/share/ravana/calamares/slide1.png ] && install -m 0644 /usr/share/ravana/calamares/slide1.png "$CAL_DIR/slide1.png"
+    if [ -f "$CAL_DIR/branding.desc" ]; then
+        sed -i -E \
+            -e 's|Debian GNU/Linux|Ravana OS|g' \
+            -e 's|Debian|Ravana OS|g' \
+            -e 's|^([[:space:]]*version:).*|\1             "1.0"|' \
+            -e 's|^([[:space:]]*shortVersion:).*|\1        "1.0"|' \
+            -e 's|^([[:space:]]*versionedName:).*|\1       "Ravana OS 1.0"|' \
+            -e 's|^([[:space:]]*shortVersionedName:).*|\1  "Ravana OS 1.0"|' \
+            -e 's|https?://(www\.)?debian\.org/support|https://github.com/akilaisadev/ravana-os|g' \
+            -e 's|https?://(www\.)?debian\.org/releases/[^[:space:]]*|https://github.com/akilaisadev/ravana-os/releases|g' \
+            -e 's|https?://bugs\.debian\.org|https://github.com/akilaisadev/ravana-os/issues|g' \
+            -e 's|https?://(www\.)?debian\.org|https://github.com/akilaisadev/ravana-os|g' \
+            -e 's|#26475b|#121214|g' \
+            -e 's|#265370|#D21F3C|g' \
+            "$CAL_DIR/branding.desc" || true
+    fi
+    if [ -f "$CAL_DIR/show.qml" ]; then
+        sed -i 's|Debian GNU/Linux|Ravana OS|g' "$CAL_DIR/show.qml" || true
+    fi
+fi
+if [ -f /etc/calamares/modules/bootloader.conf ]; then
+    sed -i -E 's|^efiBootloaderId:.*|efiBootloaderId: "ravana"|' /etc/calamares/modules/bootloader.conf || true
 fi
 
 # Add Flathub for optional post-install apps (Steam, etc.) without inflating offline ISO
