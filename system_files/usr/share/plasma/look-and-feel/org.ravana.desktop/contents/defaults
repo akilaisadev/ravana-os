@@ -25,7 +25,7 @@ ButtonsOnLeft=XIA
 ButtonsOnRight=
 
 [plasmarc][Theme]
-name=breeze-dark
+name=ravana
 
 [KSplash]
 Theme=org.ravana.desktop

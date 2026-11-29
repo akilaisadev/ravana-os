@@ -66,6 +66,19 @@ for osr in /etc/os-release /usr/lib/os-release; do
 done
 if [ -d /usr/share/plymouth/themes/ravana ] && command -v plymouth-set-default-theme >/dev/null 2>&1; then
     plymouth-set-default-theme ravana >/dev/null 2>&1 || true
+    PLY_CONF=/etc/plymouth/plymouthd.conf
+    grep -q '^\[Daemon\]' "$PLY_CONF" 2>/dev/null || printf '[Daemon]\n' >> "$PLY_CONF"
+    for kv in Theme=ravana DeviceScale=1; do
+        key="${kv%%=*}"
+        if grep -q "^${key}=" "$PLY_CONF"; then
+            sed -i "s|^${key}=.*|${kv}|" "$PLY_CONF"
+        else
+            sed -i "/^\[Daemon\]/a ${kv}" "$PLY_CONF"
+        fi
+    done
+    if [ ! -d /run/live ] && command -v update-initramfs >/dev/null 2>&1; then
+        update-initramfs -u >/dev/null 2>&1 || true
+    fi
 fi
 
 if [ -d /run/systemd/system ]; then

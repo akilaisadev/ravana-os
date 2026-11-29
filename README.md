@@ -10,7 +10,10 @@ Boots straight into a live KDE Plasma 6 session and installs offline to SSD/NVMe
   - No multi-GB downloads during installation. Click **Install Ravana OS** on the live desktop to partition and install offline.
 - **Sleek Dark KDE Plasma 6 UI (`org.ravana.desktop`):**
   - Slim top bar (`kickoff`, centered clock, system tray) + centered floating bottom dock (`dodgewindows` auto-hide while coding or gaming).
-  - Custom `RavanaDark` color scheme, `Papirus-Dark` icons, `JetBrains Mono` font, geometric SVG wallpaper, KWin blur, and snappier `0.5x` animations.
+  - **Ravana Glass** Plasma theme: frosted panels, dock, and popups with continuous-curvature (squircle) corners and 1px hairline highlights, plus the `RavanaDark` color scheme, `Papirus-Dark` icons, Inter / JetBrains Mono, KWin blur, and snappier animations.
+  - **Ignition** boot + login animation: a neon stroke traces the crown, liquid crimson fills the crystal, a sheen sweeps the facets. Plymouth and the Plasma splash share the same choreography, all drawn at native resolution (Plymouth runs with `DeviceScale=1`, picking its own 1x/2x frames).
+  - Satin-fold wallpapers (dark + light) rendered natively for 1080p → 5K, 16:10, and 21:9, in 32-bit float with dithering, so they're never upscaled and never band.
+  - Every asset (icons, crown, boot frames, wallpapers, theme SVGs, installer art) is generated from vector geometry by `tools/gen-ui-assets.py`. Rerun it after changing the design.
 - **Dev-First Stack Pre-Installed:**
   - `podman`, `git`, `build-essential`, `neovim`, `tmux`, `ripgrep`, `fd` (`fd-find`), `fzf`, `bat`, `btop`, `fastfetch`, `starship`, `python3` (`pip`/`venv`), `nodejs`/`npm`, and `flatpak` (Flathub pre-configured).
 - **RAM, CPU & Battery Optimizations:**
@@ -30,6 +33,7 @@ Boots straight into a live KDE Plasma 6 session and installs offline to SSD/NVMe
 | `live_build/config/hooks/live/` | Chroot setup hook (Starship, symlinks, systemd services, branding, desktop launcher) |
 | `system_files/` | Sleek Plasma 6 Look-and-Feel, `/etc/xdg` defaults, `sysctl`, `zramswap`, NVIDIA & power configs |
 | `scripts/build-iso.sh` | Build `ravana-os.iso` or `ravana-os-nvidia.iso` locally via `podman` |
+| `tools/gen-ui-assets.py` | Vector source of truth for all UI artwork (needs `python3-cairo`, `python3-pil`) |
 | `scripts/run-vm.sh` | Boot the offline ISO in QEMU with UEFI + KVM (defaults to `2` vCPUs, `4G` RAM) |
 
 ## Cloud builds (GitHub Actions)

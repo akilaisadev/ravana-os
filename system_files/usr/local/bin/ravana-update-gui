@@ -27,11 +27,11 @@ from PyQt6.QtWidgets import (
 
 BACKEND = "/usr/local/bin/ravana-update"
 LOGO_PATH = "/usr/share/icons/hicolor/128x128/apps/ravana-logo.png"
-OS_ICON_PATH = "/usr/share/icons/hicolor/128x128/apps/ravana-os.png"
+OS_ICON_PATH = "/usr/share/icons/hicolor/256x256/apps/ravana-os.png"
 
 STYLESHEET = """
 QMainWindow, QWidget#Root {
-    background-color: #0D0E13;
+    background-color: #0B0C10;
     color: #F5F5F7;
     font-family: "Inter", "Noto Sans", sans-serif;
     font-size: 13px;
@@ -41,13 +41,15 @@ QScrollArea {
     background: transparent;
 }
 QFrame#GlassCard {
-    background-color: #161821;
-    border: 1px solid #262938;
+    background-color: #13141B;
+    border: 1px solid #232533;
+    border-top-color: #2E3142;
     border-radius: 14px;
 }
 QFrame#HeroCard {
-    background-color: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #1B1620, stop:1 #14161F);
-    border: 1px solid #35212B;
+    background-color: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #1B131B, stop:1 #12141C);
+    border: 1px solid #381F2C;
+    border-top-color: #4D273A;
     border-radius: 16px;
 }
 QLabel#Muted {
@@ -109,39 +111,39 @@ QPushButton:disabled {
     border-color: #232634;
 }
 QPushButton#PrimaryBtn {
-    background-color: #D21F3C;
+    background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #E8274B, stop:1 #D21F3C);
     color: #FFFFFF;
-    border: 1px solid #E23652;
+    border: 1px solid #FF4D6D;
 }
 QPushButton#PrimaryBtn:hover {
-    background-color: #E12746;
+    background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #FF3D61, stop:1 #E8274B);
 }
 QPushButton#PrimaryBtn:disabled {
-    background-color: #421A24;
+    background-color: #361720;
     color: #9CA3AF;
-    border-color: #52202D;
+    border-color: #481E2B;
 }
 QPushButton#SubtleLink {
     background: transparent;
     border: none;
-    color: #FF6B81;
+    color: #FF5A76;
     padding: 2px 4px;
     font-weight: 500;
 }
 QPushButton#SubtleLink:hover {
-    color: #FF94A4;
+    color: #FF8AA0;
 }
 QProgressBar {
-    background-color: #0E1016;
-    border: 1px solid #262938;
-    border-radius: 6px;
-    height: 11px;
+    background-color: #0A0B0F;
+    border: 1px solid #232533;
+    border-radius: 5px;
+    height: 10px;
     text-align: center;
     color: transparent;
 }
 QProgressBar::chunk {
-    background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #D21F3C, stop:1 #FF5A74);
-    border-radius: 5px;
+    background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #E8274B, stop:1 #FF5A76);
+    border-radius: 4px;
 }
 QComboBox {
     background-color: #1E202C;
@@ -205,7 +207,13 @@ class RavanaUpdateCenter(QMainWindow):
         logo_lbl = QLabel()
         logo_file = OS_ICON_PATH if Path(OS_ICON_PATH).exists() else LOGO_PATH
         if Path(logo_file).exists():
-            logo_lbl.setPixmap(QPixmap(logo_file).scaled(52, 52, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+            # render at device pixels so the icon stays sharp on HiDPI screens
+            dpr = self.devicePixelRatioF()
+            pm = QPixmap(logo_file).scaled(round(52 * dpr), round(52 * dpr),
+                                           Qt.AspectRatioMode.KeepAspectRatio,
+                                           Qt.TransformationMode.SmoothTransformation)
+            pm.setDevicePixelRatio(dpr)
+            logo_lbl.setPixmap(pm)
         hl.addWidget(logo_lbl)
 
         title_col = QVBoxLayout()

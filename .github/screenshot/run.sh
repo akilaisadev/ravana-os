@@ -47,11 +47,11 @@ done
 kbuildsycoca6 --noincremental >/dev/null 2>&1 || true
 sleep 2
 
-# Capture startup login splash animation (KSplash)
+# Capture startup login splash animation (KSplash Ignition mid-choreography)
 if command -v ksplashqml >/dev/null 2>&1; then
     ksplashqml org.ravana.desktop --test >/dev/null 2>&1 &
     KSPID=$!
-    shot 00-startup-splash 3
+    shot 00-startup-splash 1.6
     kill "$KSPID" 2>/dev/null || true
     sleep 1
 fi
@@ -67,20 +67,24 @@ sleep 6
 
 shot 01-desktop 2
 
-# Open Kickoff app menu
-KICK_ID=$(dbus-send --session --print-reply --dest=org.kde.plasmashell /PlasmaShell \
+# Open Kickoff app menu via explicit globalShortcut
+KICK_SC=$(dbus-send --session --print-reply --dest=org.kde.plasmashell /PlasmaShell \
     org.kde.PlasmaShell.evaluateScript string:'
 var ps = panels();
 for (var i = 0; i < ps.length; i++) {
     var ws = ps[i].widgets("org.kde.plasma.kickoff");
-    if (ws.length) { print(ws[0].id); break; }
-}' 2>/dev/null | grep -o '"[0-9]*' | tr -d '"' | head -1)
-if [ -n "$KICK_ID" ]; then
+    if (ws.length) {
+        ws[0].globalShortcut = "Meta+Alt+K";
+        print("activate widget " + ws[0].id);
+        break;
+    }
+}' 2>/dev/null | grep -o 'activate widget [0-9]*' | head -1)
+if [ -n "$KICK_SC" ]; then
     dbus-send --session --print-reply --dest=org.kde.kglobalaccel /component/plasmashell \
-        org.kde.kglobalaccel.Component.invokeShortcut string:"activate widget $KICK_ID" >/dev/null 2>&1 || true
+        org.kde.kglobalaccel.Component.invokeShortcut string:"$KICK_SC" >/dev/null 2>&1 || true
     shot 02-kickoff 2
     dbus-send --session --print-reply --dest=org.kde.kglobalaccel /component/plasmashell \
-        org.kde.kglobalaccel.Component.invokeShortcut string:"activate widget $KICK_ID" >/dev/null 2>&1 || true
+        org.kde.kglobalaccel.Component.invokeShortcut string:"$KICK_SC" >/dev/null 2>&1 || true
     sleep 1
 fi
 

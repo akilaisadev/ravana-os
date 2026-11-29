@@ -72,17 +72,22 @@ done
 printf 'Ravana OS 1.0 \\n \\l\n' > /etc/issue
 printf 'Ravana OS 1.0\n' > /etc/issue.net
 
-# Custom Ravana Plymouth two-step theme (exact crown + glow + wordmark)
+# Ravana Plymouth boot theme (script module: crown + pill progress bar).
+# DeviceScale=1 makes plymouthd draw in native pixels; the theme picks its own
+# 1x/2x artwork, so the splash is never upscaled (blurry) on HiDPI panels.
 if [ -d /usr/share/plymouth/themes/ravana ]; then
-    if [ -d /usr/share/plymouth/themes/spinner ]; then
-        for f in /usr/share/plymouth/themes/spinner/*.png; do
-            case "$(basename "$f")" in
-                throbber-*|animation-*|watermark.png|background*.png) ;;
-                *) cp -n "$f" /usr/share/plymouth/themes/ravana/ || true ;;
-            esac
-        done
-    fi
     plymouth-set-default-theme ravana || true
+    PLY_CONF=/etc/plymouth/plymouthd.conf
+    mkdir -p /etc/plymouth
+    grep -q '^\[Daemon\]' "$PLY_CONF" 2>/dev/null || printf '[Daemon]\n' >> "$PLY_CONF"
+    for kv in Theme=ravana DeviceScale=1; do
+        key="${kv%%=*}"
+        if grep -q "^${key}=" "$PLY_CONF"; then
+            sed -i "s|^${key}=.*|${kv}|" "$PLY_CONF"
+        else
+            sed -i "/^\[Daemon\]/a ${kv}" "$PLY_CONF"
+        fi
+    done
     update-initramfs -u -k all || true
 fi
 

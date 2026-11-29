@@ -43,4 +43,6 @@ fonts-noto-color-emoji
 libnotify-bin
 plymouth
 plymouth-themes
+qml6-module-qtquick-effects
+qml6-module-qtquick-shapes
 firefox-esr

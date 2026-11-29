@@ -85,7 +85,6 @@ jobs:
           if [ "${{ github.event_name }}" != "workflow_run" ]; then
             sudo cp -a system_files/. rootfs/
             sudo chmod +x rootfs/usr/local/bin/ravana-update* || true
-            rm -f rootfs/usr/share/icons/hicolor/scalable/apps/ravana-logo*.svg
           fi
 
           mkdir -p shots previews

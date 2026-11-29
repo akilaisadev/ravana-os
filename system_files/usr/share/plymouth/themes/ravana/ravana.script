@@ -1,0 +1,202 @@
+# Ravana OS Plymouth boot theme — "Ignition"
+#
+#   0.0 - 0.9 s  a light stroke traces the crown, comet heads + neon glow
+#   0.6 - 1.4 s  liquid crimson fills the crystal from the bottom up
+#   1.2 - 1.8 s  outline dissolves, a specular sheen sweeps the facets
+#   then         a soft crimson bloom breathes behind the crown, the sheen
+#                returns every few seconds, and a thin pill bar shows progress
+#
+# Every frame is pre-rendered from vector geometry at 1x and 2x
+# (tools/gen-ui-assets.py) and drawn 1:1 in device pixels (DeviceScale=1),
+# so nothing is ever resampled or blurred. Frames are decoded lazily.
+
+Window.SetBackgroundTopColor(0, 0, 0);
+Window.SetBackgroundBottomColor(0, 0, 0);
+
+W = Window.GetWidth();
+H = Window.GetHeight();
+X0 = Window.GetX();
+Y0 = Window.GetY();
+
+if (H >= 1800 || W >= 3000) { sfx = "-2x"; k = 2; } else { sfx = ""; k = 1; }
+
+mode = Plymouth.GetMode();
+show_bar = (mode == "boot" || mode == "updates" || mode == "system-upgrade" || mode == "firmware-upgrade");
+
+INTRO = 90;          # frames 0..90 at 50 Hz
+SHEEN = 36;          # idle shimmer frames
+SHEEN_EVERY = 160;   # ticks between shimmers
+CROWN_HALF = 54;     # half the crown height in logical px
+
+fun pad3(n) { if (n < 10) return "00" + n; if (n < 100) return "0" + n; return "" + n; }
+fun pad2(n) { if (n < 10) return "0" + n; return "" + n; }
+
+cx = X0 + Math.Int(W / 2);
+cy = Y0 + Math.Int(H / 2);
+
+# ---- Bloom (soft light pool behind the crown) --------------------------------
+bloom.image = Image("bloom" + sfx + ".png");
+bloom.sprite = Sprite(bloom.image);
+bloom.sprite.SetPosition(cx - Math.Int(bloom.image.GetWidth() / 2), cy - Math.Int(bloom.image.GetHeight() / 2), 5);
+bloom.sprite.SetOpacity(0);
+
+# ---- Crown animation sprite --------------------------------------------------
+first = Image("intro-000" + sfx + ".png");
+logo.w = first.GetWidth();
+logo.h = first.GetHeight();
+logo.sprite = Sprite(first);
+logo.sprite.SetPosition(cx - Math.Int(logo.w / 2), cy - Math.Int(logo.h / 2), 10);
+logo.final = Image("intro-" + pad3(INTRO) + sfx + ".png");
+
+# ---- Progress bar --------------------------------------------------------------
+FRAMES = 48;
+bar.track = Image("track" + sfx + ".png");
+bar.x = cx - Math.Int(bar.track.GetWidth() / 2);
+bar.y = cy + (CROWN_HALF + 56) * k;
+bar.track_sprite = Sprite(bar.track);
+bar.track_sprite.SetPosition(bar.x, bar.y, 10);
+bar.fill_sprite = Sprite(Image("fill-00" + sfx + ".png"));
+bar.fill_sprite.SetPosition(bar.x, bar.y, 11);
+bar.track_sprite.SetOpacity(0);
+bar.fill_sprite.SetOpacity(0);
+
+target = 0;
+shown = 0;
+frame = -1;
+crown_frame = -1;
+t = 0;
+
+fun clamp01(x) { if (x < 0) return 0; if (x > 1) return 1; return x; }
+fun ease_out(x) { x = clamp01(x); y = 1 - x; return 1 - y * y * y; }
+fun ease_io(x) {
+    x = clamp01(x);
+    if (x < 0.5) return 4 * x * x * x;
+    y = -2 * x + 2;
+    return 1 - y * y * y / 2;
+}
+
+fun bloom_opacity(s) {
+    if (s < 0.6) return 0;
+    if (s < 1.4) return 0.62 * ease_out((s - 0.6) / 0.8);
+    if (s < 1.8) return 0.36 + 0.26 * (1 - ease_io((s - 1.4) / 0.4));
+    return 0.36 + 0.07 * Math.Sin((s - 1.8) * 1.6);
+}
+
+fun on_progress(duration, progress) {
+    if (progress > global.target) global.target = progress;
+}
+Plymouth.SetBootProgressFunction(on_progress);
+
+# ---- Password / question prompt -----------------------------------------------
+prompt.active = 0;
+prompt.field = Image("field" + sfx + ".png");
+prompt.lock = Image("lock" + sfx + ".png");
+prompt.bullet = Image("bullet" + sfx + ".png");
+prompt.field_sprite = Sprite(prompt.field);
+prompt.lock_sprite = Sprite(prompt.lock);
+prompt.text_sprite = Sprite();
+prompt.fx = cx - Math.Int(prompt.field.GetWidth() / 2);
+prompt.fy = cy + (CROWN_HALF + 84) * k;
+prompt.field_sprite.SetPosition(prompt.fx, prompt.fy, 20);
+prompt.lock_sprite.SetPosition(prompt.fx + 14 * k,
+    prompt.fy + Math.Int((prompt.field.GetHeight() - prompt.lock.GetHeight()) / 2), 21);
+prompt.step = 14 * k;
+prompt.max = Math.Int((prompt.field.GetWidth() - 60 * k) / prompt.step);
+for (i = 0; i < prompt.max; i++) {
+    prompt.bullets[i] = Sprite(prompt.bullet);
+    prompt.bullets[i].SetPosition(prompt.fx + 44 * k + i * prompt.step,
+        prompt.fy + Math.Int((prompt.field.GetHeight() - prompt.bullet.GetHeight()) / 2), 21);
+}
+
+fun prompt_hide() {
+    global.prompt.active = 0;
+    prompt.field_sprite.SetOpacity(0);
+    prompt.lock_sprite.SetOpacity(0);
+    prompt.text_sprite.SetOpacity(0);
+    for (i = 0; i < prompt.max; i++) prompt.bullets[i].SetOpacity(0);
+}
+prompt_hide();
+
+fun prompt_show(text, count) {
+    global.prompt.active = 1;
+    bar.track_sprite.SetOpacity(0);
+    bar.fill_sprite.SetOpacity(0);
+    prompt.field_sprite.SetOpacity(1);
+    prompt.lock_sprite.SetOpacity(1);
+    if (text == "") text = "Enter password to unlock";
+    img = Image.Text(text, 0.92, 0.92, 0.94, 1, "Inter,Sans " + (11 * k));
+    prompt.text_sprite.SetImage(img);
+    prompt.text_sprite.SetPosition(cx - Math.Int(img.GetWidth() / 2),
+        prompt.fy - img.GetHeight() - 12 * k, 21);
+    prompt.text_sprite.SetOpacity(0.85);
+    for (i = 0; i < prompt.max; i++) {
+        if (i < count) prompt.bullets[i].SetOpacity(1); else prompt.bullets[i].SetOpacity(0);
+    }
+}
+
+fun on_password(text, bullets) { prompt_show(text, bullets); }
+fun on_question(text, entry) { prompt_show(text, 0); }
+fun on_normal() { prompt_hide(); }
+Plymouth.SetDisplayPasswordFunction(on_password);
+Plymouth.SetDisplayQuestionFunction(on_question);
+Plymouth.SetDisplayNormalFunction(on_normal);
+
+# ---- Messages (e.g. fsck, update notes) ---------------------------------------
+msg.sprite = Sprite();
+fun on_message(text) {
+    img = Image.Text(text, 0.75, 0.75, 0.78, 1, "Inter,Sans " + (10 * k));
+    msg.sprite.SetImage(img);
+    msg.sprite.SetOpacity(1);
+    msg.sprite.SetPosition(cx - Math.Int(img.GetWidth() / 2), Y0 + H - img.GetHeight() - 48 * k, 30);
+}
+Plymouth.SetMessageFunction(on_message);
+fun on_hide_message(text) { msg.sprite.SetOpacity(0); }
+Plymouth.SetHideMessageFunction(on_hide_message);
+
+# ---- Animation loop (50 Hz) ----------------------------------------------------
+fun set_crown(name, id) {
+    if (id != global.crown_frame) {
+        global.crown_frame = id;
+        logo.sprite.SetImage(Image(name));
+    }
+}
+
+fun refresh() {
+    global.t = global.t + 1;
+    tt = global.t;
+
+    if (tt <= INTRO) {
+        set_crown("intro-" + pad3(tt) + sfx + ".png", tt);
+    } else {
+        phase = (tt - INTRO) % SHEEN_EVERY;
+        if (phase >= SHEEN_EVERY - SHEEN) {
+            j = phase - (SHEEN_EVERY - SHEEN);
+            set_crown("sheen-" + pad2(j) + sfx + ".png", 1000 + j);
+        } else if (global.crown_frame != INTRO) {
+            global.crown_frame = INTRO;
+            logo.sprite.SetImage(logo.final);
+        }
+    }
+    bloom.sprite.SetOpacity(bloom_opacity(tt / 50));
+
+    if (show_bar && !global.prompt.active) {
+        a = ease_out((tt - 80) / 30);
+        bar.track_sprite.SetOpacity(a);
+        bar.fill_sprite.SetOpacity(a);
+        global.shown = global.shown + (global.target - global.shown) * 0.06;
+        f = Math.Int(global.shown * FRAMES + 0.5);
+        if (f > FRAMES) f = FRAMES;
+        if (f < 0) f = 0;
+        if (f != global.frame) {
+            global.frame = f;
+            bar.fill_sprite.SetImage(Image("fill-" + pad2(f) + sfx + ".png"));
+        }
+    }
+}
+Plymouth.SetRefreshFunction(refresh);
+
+fun on_quit() {
+    logo.sprite.SetImage(logo.final);
+    if (show_bar) bar.fill_sprite.SetImage(Image("fill-" + pad2(FRAMES) + sfx + ".png"));
+}
+Plymouth.SetQuitFunction(on_quit);
