@@ -23,11 +23,13 @@ done
 printf '%s\n' "$VERSION" > "$STAGE/etc/ravana-version"
 chmod +x "$STAGE/usr/local/bin/ravana-update" "$STAGE/usr/local/bin/ravana-update-gui" "$STAGE/etc/profile.d/"*.sh
 
-# Build Depends list from desktop UI + dev/perf package lists (excludes live-only packages)
-DEPS="$(grep -hvE '^\s*(#|$)' \
+# Build Depends (required desktop/system/updater runtime) and Recommends (user/dev apps)
+ALL_PKGS="$(grep -hvE '^\s*(#|$)' \
     "$REPO/live_build/config/package-lists/10-desktop-ui.list.chroot" \
-    "$REPO/live_build/config/package-lists/20-dev-perf.list.chroot" \
-    | paste -sd ',' - | sed 's/,/, /g')"
+    "$REPO/live_build/config/package-lists/20-dev-perf.list.chroot")"
+OPT_RE='^(firefox-esr|kate|gwenview|kde-spectacle|git|build-essential|neovim|tmux|ripgrep|fd-find|fzf|bat|btop|fastfetch|python3-pip|python3-venv|nodejs|npm|podman|buildah|uidmap|passt|slirp4netns|catatonit|containers-storage|flatpak|gamemode|mangohud)$'
+DEPS="$(printf '%s\n' "$ALL_PKGS" | grep -vE "$OPT_RE" | paste -sd ',' - | sed 's/,/, /g')"
+RECS="$(printf '%s\n' "$ALL_PKGS" | grep -E "$OPT_RE" | paste -sd ',' - | sed 's/,/, /g')"
 
 cat > "$STAGE/DEBIAN/control" <<EOF
 Package: ravana-os-system
@@ -37,6 +39,7 @@ Priority: optional
 Architecture: all
 Maintainer: Ravana OS <akilaisadev@users.noreply.github.com>
 Depends: ${DEPS}, unattended-upgrades, curl, python3
+Recommends: ${RECS}
 Description: Ravana OS desktop UI, performance tweaks, and stable release updater
 EOF
 
@@ -44,10 +47,12 @@ cat > "$STAGE/DEBIAN/postinst" <<'EOF'
 #!/usr/bin/env bash
 set -e
 VER="$(cat /etc/ravana-version 2>/dev/null || echo 1.0.0)"
+SHORT_VER="${VER%.*}"
+[ -n "$SHORT_VER" ] || SHORT_VER="1.0"
 
-# Apply Ravana defaults for zram-tools and earlyoom
+# Apply Ravana defaults for zram-tools and earlyoom only on first install or if uncustomized
 for f in zramswap earlyoom; do
-    if [ -f "/usr/share/ravana-os/defaults/$f" ]; then
+    if [ -f "/usr/share/ravana-os/defaults/$f" ] && { [ -z "${2:-}" ] || [ ! -f "/etc/default/$f" ]; }; then
         cp -f "/usr/share/ravana-os/defaults/$f" "/etc/default/$f"
     fi
 done
@@ -57,11 +62,14 @@ if ! dpkg -s nvidia-driver >/dev/null 2>&1; then
     rm -f /etc/modprobe.d/nvidia-power.conf
 fi
 
-# Update branding version
+# Update branding version cleanly without breaking Debian codename compatibility
 for osr in /etc/os-release /usr/lib/os-release; do
     if [ -f "$osr" ] && [ ! -L "$osr" ]; then
-        sed -i "s|^PRETTY_NAME=.*|PRETTY_NAME=\"Ravana OS ${VER}\"|; s|^NAME=.*|NAME=\"Ravana OS\"|" "$osr"
-        grep -q '^LOGO=' "$osr" && sed -i 's|^LOGO=.*|LOGO="ravana-os"|' "$osr" || echo 'LOGO="ravana-os"' >> "$osr"
+        sed -i "s|^PRETTY_NAME=.*|PRETTY_NAME=\"Ravana OS ${SHORT_VER}\"|; s|^NAME=.*|NAME=\"Ravana OS\"|" "$osr"
+        for kv in "VERSION_ID=\"${SHORT_VER}\"" "VERSION=\"${SHORT_VER}\"" 'LOGO="ravana-os"'; do
+            key="${kv%%=*}"
+            grep -q "^${key}=" "$osr" && sed -i "s|^${key}=.*|${kv}|" "$osr" || echo "${kv}" >> "$osr"
+        done
     fi
 done
 if [ -d /usr/share/plymouth/themes/ravana ] && command -v plymouth-set-default-theme >/dev/null 2>&1; then

@@ -7,14 +7,18 @@ and systemd timer scheduling without exposing upstream mirror/repo URLs.
 from __future__ import annotations
 
 import argparse
+import contextlib
+import fcntl
 import hashlib
 import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -24,8 +28,13 @@ REPO = os.environ.get("RAVANA_REPO", "akilaisadev/ravana-os")
 VERSION_FILE = Path("/etc/ravana-version")
 PAUSE_FILE = Path("/etc/ravana-update-paused")
 SCHEDULE_FILE = Path("/etc/ravana-update-schedule")
+LOCK_FILE = Path("/run/lock/ravana-update.lock")
+REBOOT_FLAG = Path("/var/run/reboot-required")
 TIMER_DROPIN_DIR = Path("/etc/systemd/system/ravana-os-update.timer.d")
 TIMER_DROPIN = TIMER_DROPIN_DIR / "schedule.conf"
+APT_LOCK_ARGS = ["-o", "DPkg::Lock::Timeout=60"]
+
+_ACTIVE_PROC: subprocess.Popen | None = None
 
 SCHEDULE_MAP = {
     "6h": ("Every 6 Hours", "*-*-* 00/6:00:00"),
@@ -59,7 +68,7 @@ def read_current_version() -> str:
 
 def read_pause_state() -> dict:
     if not PAUSE_FILE.exists():
-        return {"paused": False, "since": None, "until": None}
+        return {"paused": False, "since": None, "until": None, "hours": None}
     raw = PAUSE_FILE.read_text(encoding="utf-8", errors="replace").strip()
     try:
         data = json.loads(raw)
@@ -71,17 +80,66 @@ def read_pause_state() -> dict:
                     if dt_until.tzinfo is None:
                         dt_until = dt_until.replace(tzinfo=timezone.utc)
                     if datetime.now(timezone.utc) >= dt_until:
-                        return {"paused": False, "since": None, "until": None, "expired": True}
+                        return {"paused": False, "since": None, "until": None, "hours": None, "expired": True}
                 except ValueError:
                     pass
             return {
                 "paused": True,
                 "since": data.get("since"),
                 "until": until,
+                "hours": data.get("hours"),
             }
     except json.JSONDecodeError:
         pass
-    return {"paused": True, "since": raw or None, "until": None}
+    return {"paused": True, "since": raw or None, "until": None, "hours": None}
+
+
+def handle_cancel_signal(_signum, _frame) -> None:
+    if _ACTIVE_PROC is not None and _ACTIVE_PROC.poll() is None:
+        _ACTIVE_PROC.terminate()
+    raise KeyboardInterrupt
+
+
+@contextlib.contextmanager
+def acquire_update_lock(stream: bool, wait: bool = False):
+    LOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(LOCK_FILE, os.O_CREAT | os.O_RDWR, 0o644)
+    try:
+        flags = fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB)
+        try:
+            fcntl.flock(fd, flags)
+        except BlockingIOError as exc:
+            emit_event(stream, "log", text="Another update task is already running. Please wait for it to finish.")
+            raise RuntimeError("Update lock busy") from exc
+        yield
+    finally:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
+
+
+def ensure_dpkg_clean(stream: bool) -> bool:
+    """Repair interrupted dpkg/apt state before attempting new transactions."""
+    env = os.environ.copy()
+    env["DEBIAN_FRONTEND"] = "noninteractive"
+    res = subprocess.run(
+        ["dpkg", "--configure", "-a", "--force-confdef", "--force-confold"],
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    if res.returncode != 0:
+        emit_event(stream, "log", text=sanitize(res.stderr or res.stdout or "Failed to finish pending package configuration."))
+        return False
+    chk = subprocess.run(["apt-get", *APT_LOCK_ARGS, "check", "-qq"], capture_output=True, text=True, env=env)
+    if chk.returncode != 0:
+        emit_event(stream, "log", text="Repairing interrupted package dependencies...")
+        fix = subprocess.run(["apt-get", *APT_LOCK_ARGS, "install", "-f", "-y"], capture_output=True, text=True, env=env)
+        if fix.returncode != 0:
+            emit_event(stream, "log", text=sanitize(fix.stderr or fix.stdout or "Dependency repair failed."))
+            return False
+    return True
 
 
 def read_schedule() -> str:
@@ -132,17 +190,22 @@ def fetch_release_info() -> dict:
             "User-Agent": "Ravana-OS-Updater/1.0",
         },
     )
-    try:
-        with urllib.request.urlopen(req, timeout=12) as resp:
-            data = json.loads(resp.read().decode("utf-8", errors="replace"))
-    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError):
-        return {
-            "reachable": False,
-            "latest_version": "",
-            "deb_url": "",
-            "sha_url": "",
-            "notes": "",
-        }
+    data = None
+    for attempt in range(2):
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+            break
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404 or attempt == 1:
+                return {"reachable": False, "latest_version": "", "deb_url": "", "sha_url": "", "notes": ""}
+            time.sleep(0.6)
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError):
+            if attempt == 1:
+                return {"reachable": False, "latest_version": "", "deb_url": "", "sha_url": "", "notes": ""}
+            time.sleep(0.6)
+    if not isinstance(data, dict):
+        return {"reachable": False, "latest_version": "", "deb_url": "", "sha_url": "", "notes": ""}
 
     tag = str(data.get("tag_name", "")).lstrip("v").strip()
     assets = data.get("assets", []) or []
@@ -161,7 +224,7 @@ def fetch_release_info() -> dict:
 
 def list_apt_upgrades() -> list[dict]:
     res = subprocess.run(
-        ["apt-get", "-s", "-q", "upgrade"],
+        ["apt-get", "-s", "-q", "upgrade", "--with-new-pkgs"],
         capture_output=True,
         text=True,
     )
@@ -226,6 +289,8 @@ def build_status_snapshot() -> dict:
         "paused": bool(pause["paused"]),
         "paused_since": pause.get("since"),
         "paused_until": pause.get("until"),
+        "paused_hours": pause.get("hours"),
+        "reboot_required": REBOOT_FLAG.exists(),
         "schedule": schedule,
         "schedule_label": SCHEDULE_MAP[schedule][0],
         "apt_count": len(apt_pkgs),
@@ -244,11 +309,12 @@ def run_apt_with_progress(
     pct_end: int = 100,
 ) -> tuple[bool, str]:
     """Run apt-get using APT::Status-Fd so zero mirror URLs are ever leaked."""
+    global _ACTIVE_PROC
     r_fd, w_fd = os.pipe()
     os.set_inheritable(w_fd, True)
     env = os.environ.copy()
     env["DEBIAN_FRONTEND"] = "noninteractive"
-    full_cmd = cmd[:1] + ["-o", f"APT::Status-Fd={w_fd}"] + cmd[1:]
+    full_cmd = cmd[:1] + [*APT_LOCK_ARGS, "-o", f"APT::Status-Fd={w_fd}"] + cmd[1:]
 
     proc = subprocess.Popen(
         full_cmd,
@@ -258,6 +324,7 @@ def run_apt_with_progress(
         text=True,
         env=env,
     )
+    _ACTIVE_PROC = proc
     os.close(w_fd)
 
     span = max(1, pct_end - pct_start)
@@ -288,6 +355,7 @@ def run_apt_with_progress(
                 emit_event(stream, "log", text=f"Error ({target}): {sanitize(msg)}")
 
     out, _ = proc.communicate()
+    _ACTIVE_PROC = None
     if proc.returncode != 0:
         return False, sanitize(out)
     emit_event(stream, "progress", percent=pct_end, stage=stage_inst, detail="Completed", cancellable=False)
@@ -297,7 +365,7 @@ def run_apt_with_progress(
 def refresh_catalogs(stream: bool) -> bool:
     emit_event(stream, "progress", percent=8, stage="Connecting to Ravana Servers...", detail="Checking package catalog", cancellable=True)
     res = subprocess.run(
-        ["apt-get", "update", "-qq"],
+        ["apt-get", *APT_LOCK_ARGS, "update", "-qq"],
         capture_output=True,
         text=True,
     )
@@ -319,6 +387,11 @@ def apply_os_update(stream: bool, pct_start: int = 0, pct_end: int = 100) -> boo
         emit_event(stream, "log", text=f"Ravana OS Core is already up to date (v{current}).")
         emit_event(stream, "progress", percent=pct_end, stage="Ravana OS Core up to date", detail="", cancellable=False)
         return True
+    if not sha_url:
+        emit_event(stream, "log", text="OS release is missing SHA256 checksum verification from Ravana Servers.")
+        return False
+    if not ensure_dpkg_clean(stream):
+        return False
 
     span = max(1, pct_end - pct_start)
     dl_end = pct_start + int(span * 0.65)
@@ -327,6 +400,7 @@ def apply_os_update(stream: bool, pct_start: int = 0, pct_end: int = 100) -> boo
     with tempfile.TemporaryDirectory() as tmp:
         deb_path = Path(tmp) / f"ravana-os-system_{tag}_all.deb"
         req = urllib.request.Request(deb_url, headers={"User-Agent": "Ravana-OS-Updater/1.0"})
+        hasher = hashlib.sha256()
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:
                 total = int(resp.headers.get("Content-Length", "0") or "0")
@@ -337,6 +411,7 @@ def apply_os_update(stream: bool, pct_start: int = 0, pct_end: int = 100) -> boo
                         if not chunk:
                             break
                         f.write(chunk)
+                        hasher.update(chunk)
                         downloaded += len(chunk)
                         if total > 0:
                             frac = min(1.0, downloaded / total)
@@ -357,30 +432,34 @@ def apply_os_update(stream: bool, pct_start: int = 0, pct_end: int = 100) -> boo
             emit_event(stream, "log", text=f"Download interrupted from Ravana Servers: {sanitize(str(exc))}")
             return False
 
-        if sha_url:
-            emit_event(stream, "progress", percent=dl_end, stage="Verifying update integrity...", detail="Checking SHA256 signature", cancellable=False)
-            try:
-                sha_req = urllib.request.Request(sha_url, headers={"User-Agent": "Ravana-OS-Updater/1.0"})
-                with urllib.request.urlopen(sha_req, timeout=15) as sresp:
-                    expected = sresp.read().decode("utf-8", errors="replace").strip().split()[0].lower()
-                actual = hashlib.sha256(deb_path.read_bytes()).hexdigest().lower()
-                if expected and actual != expected:
-                    emit_event(stream, "log", text="Checksum mismatch on downloaded OS package.")
-                    return False
-            except Exception as exc:
-                emit_event(stream, "log", text=f"Checksum verification failed: {sanitize(str(exc))}")
+        emit_event(stream, "progress", percent=dl_end, stage="Verifying update integrity...", detail="Checking SHA256 signature", cancellable=False)
+        try:
+            sha_req = urllib.request.Request(sha_url, headers={"User-Agent": "Ravana-OS-Updater/1.0"})
+            with urllib.request.urlopen(sha_req, timeout=15) as sresp:
+                tokens = sresp.read().decode("utf-8", errors="replace").strip().split()
+                expected = tokens[0].lower() if tokens else ""
+            if not re.fullmatch(r"[0-9a-f]{64}", expected):
+                emit_event(stream, "log", text="Invalid SHA256 checksum format received from Ravana Servers.")
                 return False
+            actual = hasher.hexdigest().lower()
+            if actual != expected:
+                emit_event(stream, "log", text="Checksum mismatch on downloaded OS package.")
+                return False
+        except Exception as exc:
+            emit_event(stream, "log", text=f"Checksum verification failed: {sanitize(str(exc))}")
+            return False
 
         ok, err = run_apt_with_progress(
             [
                 "apt-get",
                 "install",
                 "-y",
-                "--allow-downgrades",
                 "-o",
-                'Dpkg::Options::=--force-confnew',
+                "Dpkg::Options::=--force-confdef",
                 "-o",
-                'Dpkg::Options::=--force-overwrite',
+                "Dpkg::Options::=--force-confold",
+                "-o",
+                "Dpkg::Options::=--force-overwrite",
                 str(deb_path),
             ],
             stream=stream,
@@ -397,8 +476,13 @@ def apply_os_update(stream: bool, pct_start: int = 0, pct_end: int = 100) -> boo
 
 
 def apply_apt_updates(stream: bool, pct_start: int = 0, pct_end: int = 100) -> bool:
+    if not ensure_dpkg_clean(stream):
+        return False
     emit_event(stream, "progress", percent=pct_start + 3, stage="Syncing system catalog from Ravana Servers...", detail="", cancellable=True)
-    subprocess.run(["apt-get", "update", "-qq"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    upd = subprocess.run(["apt-get", *APT_LOCK_ARGS, "update", "-qq"], capture_output=True, text=True)
+    if upd.returncode != 0:
+        emit_event(stream, "log", text=sanitize(upd.stderr or upd.stdout or "Failed to sync catalog from Ravana Servers."))
+        return False
     pkgs = list_apt_upgrades()
     if not pkgs:
         emit_event(stream, "log", text="System packages are already up to date.")
@@ -407,7 +491,7 @@ def apply_apt_updates(stream: bool, pct_start: int = 0, pct_end: int = 100) -> b
 
     emit_event(stream, "log", text=f"Updating {len(pkgs)} system package(s) from Ravana Servers...")
     ok, err = run_apt_with_progress(
-        ["apt-get", "upgrade", "-y"],
+        ["apt-get", "upgrade", "--with-new-pkgs", "-y"],
         stream=stream,
         stage_dl="Downloading system updates from Ravana Servers...",
         stage_inst="Installing system packages...",
@@ -419,12 +503,13 @@ def apply_apt_updates(stream: bool, pct_start: int = 0, pct_end: int = 100) -> b
         return False
 
     emit_event(stream, "progress", percent=pct_end - 2, stage="Cleaning unused dependencies...", detail="", cancellable=False)
-    subprocess.run(["apt-get", "autoremove", "-y"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run(["apt-get", *APT_LOCK_ARGS, "autoremove", "-y"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     emit_event(stream, "progress", percent=pct_end, stage="System packages updated", detail=f"{len(pkgs)} package(s) updated", cancellable=False)
     return True
 
 
 def apply_flatpak_updates(stream: bool, pct_start: int = 0, pct_end: int = 100) -> bool:
+    global _ACTIVE_PROC
     if not shutil.which("flatpak"):
         emit_event(stream, "progress", percent=pct_end, stage="App updates complete", detail="", cancellable=False)
         return True
@@ -441,9 +526,11 @@ def apply_flatpak_updates(stream: bool, pct_start: int = 0, pct_end: int = 100) 
         stderr=subprocess.STDOUT,
         text=True,
     )
+    _ACTIVE_PROC = proc
     pct_re = re.compile(r"(\d{1,3})%")
     span = max(1, pct_end - pct_start)
     cur = pct_start
+    last_lines: list[str] = []
     for line in proc.stdout:
         clean = sanitize(line)
         m = pct_re.search(clean)
@@ -452,19 +539,26 @@ def apply_flatpak_updates(stream: bool, pct_start: int = 0, pct_end: int = 100) 
             cur = max(cur, pct_start + int(round((sub / 100.0) * span)))
             emit_event(stream, "progress", percent=cur, stage="Updating apps from Ravana Servers...", detail="", cancellable=True)
         elif clean:
+            last_lines.append(clean)
+            if len(last_lines) > 10:
+                last_lines.pop(0)
             emit_event(stream, "log", text=clean)
     proc.wait()
-    subprocess.run(["flatpak", "uninstall", "--unused", "-y", "--noninteractive"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    _ACTIVE_PROC = None
     if proc.returncode != 0:
+        if last_lines:
+            emit_event(stream, "log", text=f"App update failed: {last_lines[-1]}")
         return False
+    subprocess.run(["flatpak", "uninstall", "--unused", "-y", "--noninteractive"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     emit_event(stream, "progress", percent=pct_end, stage="Apps updated from Ravana Servers", detail="", cancellable=False)
     return True
 
 
 def set_pause(hours: int | None) -> None:
     now = datetime.now(timezone.utc)
-    until = (now + timedelta(hours=hours)).isoformat() if hours and hours > 0 else None
-    PAYLOAD = {"since": now.isoformat(), "until": until}
+    valid_hours = hours if hours and hours > 0 else None
+    until = (now + timedelta(hours=valid_hours)).isoformat() if valid_hours else None
+    PAYLOAD = {"since": now.isoformat(), "until": until, "hours": valid_hours}
     PAUSE_FILE.write_text(json.dumps(PAYLOAD, indent=2) + "\n", encoding="utf-8")
     if until is None:
         for action in ("stop", "disable"):
@@ -568,12 +662,18 @@ def main() -> int:
     if args.status:
         snap = build_status_snapshot()
         print(f"Ravana OS version : v{snap['current_version']}")
-        print(f"Latest release    : v{snap['latest_version']} ({'update ready' if snap['has_os_update'] else 'up to date'})")
+        rel_str = "unreachable" if not snap["server_reachable"] else ("update ready" if snap["has_os_update"] else "up to date")
+        print(f"Latest release    : v{snap['latest_version']} ({rel_str})")
         print(f"System updates    : {snap['apt_count']} package(s)")
         print(f"App updates       : {snap['flatpak_count']} app(s)")
         print(f"Schedule          : {snap['schedule_label']}")
         print(f"Auto-check status : {'PAUSED' if snap['paused'] else 'ACTIVE (notify only)'}")
+        if snap["reboot_required"]:
+            print("Restart required  : yes (kernel or core update installed)")
         return 0
+
+    signal.signal(signal.SIGTERM, handle_cancel_signal)
+    signal.signal(signal.SIGINT, handle_cancel_signal)
 
     if args.notify:
         pause = read_pause_state()
@@ -583,7 +683,7 @@ def main() -> int:
         if pause["paused"] or Path("/run/live/medium").exists() or read_schedule() == "manual":
             return 0
         if os.geteuid() == 0:
-            subprocess.run(["apt-get", "update", "-qq"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(["apt-get", *APT_LOCK_ARGS, "update", "-qq"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         snap = build_status_snapshot()
         parts = []
         if snap["has_os_update"]:
@@ -599,100 +699,117 @@ def main() -> int:
             )
         return 0
 
-    if args.pause or args.pause_hours > 0:
-        ensure_root(sys.argv[1:])
-        hours = args.pause_hours if args.pause_hours > 0 else None
-        set_pause(hours)
-        if args.stream:
-            emit_event(True, "done", ok=True, snapshot=build_status_snapshot())
-        else:
-            msg = f"for {hours} hours" if hours else "indefinitely"
-            print(f"Automatic update checks paused ({msg}).")
-        return 0
-
-    if args.resume:
-        ensure_root(sys.argv[1:])
-        set_resume()
-        if args.stream:
-            emit_event(True, "done", ok=True, snapshot=build_status_snapshot())
-        else:
-            print("Automatic update checks resumed.")
-        return 0
-
-    if args.schedule:
-        ensure_root(sys.argv[1:])
-        set_schedule(args.schedule)
-        if args.stream:
-            emit_event(True, "done", ok=True, snapshot=build_status_snapshot())
-        else:
-            print(f"Update schedule set to: {SCHEDULE_MAP[args.schedule][0]}")
-        return 0
-
-    if args.refresh_json:
-        ensure_root(sys.argv[1:])
-        ok = refresh_catalogs(args.stream)
-        emit_event(args.stream, "done", ok=ok, snapshot=build_status_snapshot())
-        return 0 if ok else 1
-
-    if args.apply_os or args.apply_apt or args.apply_apps or args.apply_all:
-        ensure_root(sys.argv[1:])
-        ok = True
-        if args.apply_all:
-            ok = apply_os_update(args.stream, 0, 35)
-            if ok:
-                ok = apply_apt_updates(args.stream, 35, 85)
-            if ok:
-                ok = apply_flatpak_updates(args.stream, 85, 100)
-        elif args.apply_os:
-            ok = apply_os_update(args.stream, 0, 100)
-        elif args.apply_apt:
-            ok = apply_apt_updates(args.stream, 0, 100)
-        elif args.apply_apps:
-            ok = apply_flatpak_updates(args.stream, 0, 100)
-        emit_event(
-            args.stream,
-            "done",
-            ok=ok,
-            message="All updates completed from Ravana Servers." if ok else "Update stopped — see details.",
-            snapshot=build_status_snapshot(),
-        )
-        return 0 if ok else 1
-
-    if args.check:
-        snap = build_status_snapshot()
-        print(f"=== Ravana OS Update Check (current: v{snap['current_version']}) ===")
-        print(f"  * Ravana OS Core : {'v' + snap['latest_version'] + ' available' if snap['has_os_update'] else 'up to date'}")
-        print(f"  * System updates : {snap['apt_count']} package(s)")
-        print(f"  * App updates    : {snap['flatpak_count']} app(s)")
-        return 0
-
-    # Interactive terminal flow
-    ensure_root(sys.argv[1:])
-    refresh_catalogs(False)
-    snap = build_status_snapshot()
-    print(f"=== Ravana OS Updates from Ravana Servers (current: v{snap['current_version']}) ===")
-    print(f"  * Ravana OS Core : {'v' + snap['latest_version'] + ' ready' if snap['has_os_update'] else 'up to date'}")
-    print(f"  * System packages: {snap['apt_count']} update(s)")
-    print(f"  * Flatpak apps   : {snap['flatpak_count']} update(s)")
-    if not snap["has_os_update"] and snap["apt_count"] == 0 and snap["flatpak_count"] == 0:
-        print("Everything is up to date.")
-        return 0
-    if not args.yes:
-        ans = input("\nProceed with updates? [Y/n] (or 'p' to pause checks): ").strip().lower()
-        if ans == "p":
-            set_pause(None)
-            print("Automatic checks paused. Run 'sudo ravana-update --resume' anytime.")
+    try:
+        if args.pause or args.pause_hours > 0:
+            ensure_root(sys.argv[1:])
+            hours = args.pause_hours if args.pause_hours > 0 else None
+            with acquire_update_lock(args.stream, wait=True):
+                set_pause(hours)
+            if args.stream:
+                emit_event(True, "done", ok=True, snapshot=build_status_snapshot())
+            else:
+                msg = f"for {hours} hours" if hours else "indefinitely"
+                print(f"Automatic update checks paused ({msg}).")
             return 0
-        if ans not in ("", "y", "yes"):
-            print("Cancelled.")
+
+        if args.resume:
+            ensure_root(sys.argv[1:])
+            with acquire_update_lock(args.stream, wait=True):
+                set_resume()
+            if args.stream:
+                emit_event(True, "done", ok=True, snapshot=build_status_snapshot())
+            else:
+                print("Automatic update checks resumed.")
             return 0
-    ok = apply_os_update(False, 0, 35)
-    if ok:
-        ok = apply_apt_updates(False, 35, 85)
-    if ok:
-        ok = apply_flatpak_updates(False, 85, 100)
-    print("Done! Ravana OS updates completed." if ok else "Update finished with warnings.")
-    return 0 if ok else 1
+
+        if args.schedule:
+            ensure_root(sys.argv[1:])
+            with acquire_update_lock(args.stream, wait=True):
+                set_schedule(args.schedule)
+            if args.stream:
+                emit_event(True, "done", ok=True, snapshot=build_status_snapshot())
+            else:
+                print(f"Update schedule set to: {SCHEDULE_MAP[args.schedule][0]}")
+            return 0
+
+        if args.refresh_json:
+            ensure_root(sys.argv[1:])
+            with acquire_update_lock(args.stream):
+                ok = refresh_catalogs(args.stream)
+            emit_event(args.stream, "done", ok=ok, snapshot=build_status_snapshot())
+            return 0 if ok else 1
+
+        if args.apply_os or args.apply_apt or args.apply_apps or args.apply_all:
+            ensure_root(sys.argv[1:])
+            with acquire_update_lock(args.stream):
+                ok = True
+                if args.apply_all:
+                    ok = apply_os_update(args.stream, 0, 35)
+                    if ok:
+                        ok = apply_apt_updates(args.stream, 35, 85)
+                    if ok:
+                        ok = apply_flatpak_updates(args.stream, 85, 100)
+                elif args.apply_os:
+                    ok = apply_os_update(args.stream, 0, 100)
+                elif args.apply_apt:
+                    ok = apply_apt_updates(args.stream, 0, 100)
+                elif args.apply_apps:
+                    ok = apply_flatpak_updates(args.stream, 0, 100)
+            emit_event(
+                args.stream,
+                "done",
+                ok=ok,
+                message="All updates completed from Ravana Servers." if ok else "Update stopped — see activity log.",
+                snapshot=build_status_snapshot(),
+            )
+            return 0 if ok else 1
+
+        if args.check:
+            snap = build_status_snapshot()
+            print(f"=== Ravana OS Update Check (current: v{snap['current_version']}) ===")
+            os_msg = "Ravana Servers unreachable" if not snap["server_reachable"] else (
+                f"v{snap['latest_version']} available" if snap["has_os_update"] else "up to date"
+            )
+            print(f"  * Ravana OS Core : {os_msg}")
+            print(f"  * System updates : {snap['apt_count']} package(s)")
+            print(f"  * App updates    : {snap['flatpak_count']} app(s)")
+            return 0
+
+        # Interactive terminal flow
+        ensure_root(sys.argv[1:])
+        with acquire_update_lock(False):
+            refresh_catalogs(False)
+            snap = build_status_snapshot()
+            print(f"=== Ravana OS Updates from Ravana Servers (current: v{snap['current_version']}) ===")
+            print(f"  * Ravana OS Core : {'v' + snap['latest_version'] + ' ready' if snap['has_os_update'] else 'up to date'}")
+            print(f"  * System packages: {snap['apt_count']} update(s)")
+            print(f"  * Flatpak apps   : {snap['flatpak_count']} update(s)")
+            if not snap["has_os_update"] and snap["apt_count"] == 0 and snap["flatpak_count"] == 0:
+                print("Everything is up to date.")
+                return 0
+            if not args.yes:
+                ans = input("\nProceed with updates? [Y/n] (or 'p' to pause checks): ").strip().lower()
+                if ans == "p":
+                    set_pause(None)
+                    print("Automatic checks paused. Run 'sudo ravana-update --resume' anytime.")
+                    return 0
+                if ans not in ("", "y", "yes"):
+                    print("Cancelled.")
+                    return 0
+            ok = apply_os_update(False, 0, 35)
+            if ok:
+                ok = apply_apt_updates(False, 35, 85)
+            if ok:
+                ok = apply_flatpak_updates(False, 85, 100)
+        print("Done! Ravana OS updates completed." if ok else "Update finished with warnings.")
+        return 0 if ok else 1
+    except KeyboardInterrupt:
+        emit_event(args.stream, "log", text="Update cancelled cleanly.")
+        return 130
+    except RuntimeError:
+        if args.stream:
+            emit_event(True, "done", ok=False, message="Another update operation is already running.", snapshot=build_status_snapshot())
+        return 1
 
 
 if __name__ == "__main__":

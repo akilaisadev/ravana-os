@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import subprocess
 import sys
 from pathlib import Path
 
@@ -16,11 +15,11 @@ from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QMainWindow,
+    QMessageBox,
     QPlainTextEdit,
     QProgressBar,
     QPushButton,
     QScrollArea,
-    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
@@ -187,8 +186,12 @@ class RavanaUpdateCenter(QMainWindow):
             self.setWindowIcon(QIcon(LOGO_PATH))
 
         self.proc: QProcess | None = None
+        self.snap_proc: QProcess | None = None
         self.stdout_buf = ""
+        self.snap_buf = ""
         self.busy = False
+        self.cancelled_by_user = False
+        self.last_log_line = ""
         self.snapshot: dict = {}
 
         root = QWidget()
@@ -426,21 +429,51 @@ class RavanaUpdateCenter(QMainWindow):
         self.busy = busy
         for btn in (self.btn_check, self.btn_update_all, self.btn_os, self.btn_apt, self.btn_apps, self.btn_save_sched, self.btn_apply_pause):
             btn.setEnabled(not busy)
+        if not busy and self.snapshot:
+            has_os = bool(self.snapshot.get("has_os_update"))
+            apt_cnt = int(self.snapshot.get("apt_count", 0))
+            fp_cnt = int(self.snapshot.get("flatpak_count", 0))
+            self.btn_os.setEnabled(has_os)
+            self.btn_apt.setEnabled(apt_cnt > 0)
+            self.btn_apps.setEnabled(fp_cnt > 0)
+            self.btn_update_all.setEnabled(has_os or apt_cnt > 0 or fp_cnt > 0)
         self.btn_cancel.setVisible(busy and cancellable)
 
     def load_initial_snapshot(self) -> None:
-        res = subprocess.run([BACKEND, "--check-json"], capture_output=True, text=True)
-        if res.returncode == 0 and res.stdout.strip():
+        if self.snap_proc and self.snap_proc.state() != QProcess.ProcessState.NotRunning:
+            return
+        self.snap_buf = ""
+        self.snap_proc = QProcess(self)
+        self.snap_proc.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
+        self.snap_proc.readyReadStandardOutput.connect(self.on_snapshot_output)
+        self.snap_proc.finished.connect(self.on_snapshot_finished)
+        self.snap_proc.start(BACKEND, ["--check-json"])
+
+    def on_snapshot_output(self) -> None:
+        if self.snap_proc:
+            self.snap_buf += bytes(self.snap_proc.readAllStandardOutput()).decode("utf-8", errors="replace")
+
+    def on_snapshot_finished(self, exit_code: int, _status) -> None:
+        self.on_snapshot_output()
+        if exit_code == 0 and self.snap_buf.strip():
             try:
-                self.update_ui_from_snapshot(json.loads(res.stdout))
+                self.update_ui_from_snapshot(json.loads(self.snap_buf))
+                return
             except json.JSONDecodeError:
                 pass
+        self.status_badge.setText("Check Needed")
+        self.status_badge.setObjectName("BadgePaused")
+        self.status_badge.style().unpolish(self.status_badge)
+        self.status_badge.style().polish(self.status_badge)
+        self.hero_sub.setText("Click Check Updates to sync with Ravana Servers.")
 
     def update_ui_from_snapshot(self, snap: dict) -> None:
         self.snapshot = snap
         cur = snap.get("current_version", "1.0.0")
         latest = snap.get("latest_version", cur)
         has_os = bool(snap.get("has_os_update"))
+        reachable = bool(snap.get("server_reachable", True))
+        reboot_req = bool(snap.get("reboot_required", False))
         apt_cnt = int(snap.get("apt_count", 0))
         fp_cnt = int(snap.get("flatpak_count", 0))
         paused = bool(snap.get("paused"))
@@ -453,20 +486,32 @@ class RavanaUpdateCenter(QMainWindow):
         elif has_os or apt_cnt > 0 or fp_cnt > 0:
             self.status_badge.setText("Updates Ready")
             self.status_badge.setObjectName("BadgeUpdate")
+        elif reboot_req:
+            self.status_badge.setText("Restart Needed")
+            self.status_badge.setObjectName("BadgePaused")
+        elif not reachable:
+            self.status_badge.setText("Offline")
+            self.status_badge.setObjectName("BadgePaused")
         else:
             self.status_badge.setText("Up to Date")
             self.status_badge.setObjectName("BadgeOk")
-        self.status_badge.style().unpolish(self.status_badge)
-        self.status_badge.style().polish(self.status_badge)
 
         # OS Card
         if has_os:
             self.os_status.setText(f"v{cur}  →  v{latest} ready from Ravana Servers")
             self.os_notes.setText(snap.get("release_notes") or "New stable Ravana OS update available.")
             self.btn_os.setEnabled(not self.busy)
+        elif not reachable:
+            self.os_status.setText("Unable to reach Ravana Servers")
+            self.os_notes.setText("Check your internet connection or click Check Updates to retry.")
+            self.btn_os.setEnabled(False)
         else:
             self.os_status.setText(f"Up to date (v{cur})")
-            self.os_notes.setText("No newer stable Ravana OS release pending.")
+            self.os_notes.setText(
+                "Restart recommended to apply recently installed kernel or system updates."
+                if reboot_req
+                else "No newer stable Ravana OS release pending."
+            )
             self.btn_os.setEnabled(False)
 
         # APT Card
@@ -497,23 +542,29 @@ class RavanaUpdateCenter(QMainWindow):
 
         self.btn_update_all.setEnabled((not self.busy) and (has_os or apt_cnt > 0 or fp_cnt > 0))
 
-        # Sync combos
+        # Sync combos accurately
         idx = self.sched_combo.findData(sched)
         if idx >= 0:
             self.sched_combo.setCurrentIndex(idx)
         if not paused:
             self.pause_combo.setCurrentIndex(0)
         elif snap.get("paused_until"):
-            self.pause_combo.setCurrentIndex(1)
+            hours = snap.get("paused_hours")
+            p_idx = self.pause_combo.findData("7d" if hours == 168 else "24h")
+            self.pause_combo.setCurrentIndex(p_idx if p_idx >= 0 else 1)
             until_txt = str(snap["paused_until"])[:16].replace("T", " ")
             self.status_badge.setText(f"Paused ({until_txt} UTC)")
         else:
             self.pause_combo.setCurrentIndex(3)
+        self.status_badge.style().unpolish(self.status_badge)
+        self.status_badge.style().polish(self.status_badge)
 
     def run_task(self, backend_args: list[str], initial_stage: str) -> None:
         if self.busy:
             return
         self.stdout_buf = ""
+        self.last_log_line = ""
+        self.cancelled_by_user = False
         self.log_box.clear()
         self.prog_bar.setValue(4)
         self.prog_pct_lbl.setText("4%")
@@ -529,9 +580,10 @@ class RavanaUpdateCenter(QMainWindow):
 
     def cancel_active_task(self) -> None:
         if self.proc and self.proc.state() != QProcess.ProcessState.NotRunning:
+            self.cancelled_by_user = True
             self.proc.terminate()
-            self.prog_stage.setText("Cancelled")
-            self.prog_detail.setText("Update cancelled by user.")
+            self.prog_stage.setText("Cancelling...")
+            self.prog_detail.setText("Stopping active step safely...")
 
     def on_proc_output(self) -> None:
         if not self.proc:
@@ -546,6 +598,7 @@ class RavanaUpdateCenter(QMainWindow):
             try:
                 ev = json.loads(line)
             except json.JSONDecodeError:
+                self.last_log_line = line
                 self.log_box.appendPlainText(line)
                 continue
             kind = ev.get("event")
@@ -557,7 +610,10 @@ class RavanaUpdateCenter(QMainWindow):
                 self.prog_detail.setText(ev.get("detail", ""))
                 self.btn_cancel.setVisible(bool(ev.get("cancellable", False)))
             elif kind == "log":
-                self.log_box.appendPlainText(ev.get("text", ""))
+                txt = ev.get("text", "")
+                if txt:
+                    self.last_log_line = txt
+                    self.log_box.appendPlainText(txt)
             elif kind == "done":
                 if isinstance(ev.get("snapshot"), dict):
                     self.update_ui_from_snapshot(ev["snapshot"])
@@ -568,16 +624,38 @@ class RavanaUpdateCenter(QMainWindow):
     def on_proc_finished(self, exit_code: int, _status) -> None:
         self.on_proc_output()
         self.set_busy(False)
-        if exit_code == 0:
+        if self.cancelled_by_user or exit_code == 130:
+            self.prog_stage.setText("Cancelled")
+            self.prog_detail.setText("Update cancelled cleanly by user.")
+        elif exit_code == 0:
             self.prog_bar.setValue(100)
             self.prog_pct_lbl.setText("100%")
-            if self.prog_stage.text().startswith(("Checking", "Updating", "Downloading", "Connecting")):
+            if self.prog_stage.text().startswith(("Checking", "Updating", "Downloading", "Connecting", "Saving", "Resuming", "Pausing")):
                 self.prog_stage.setText("Completed")
         elif exit_code in (126, 127):
             self.prog_stage.setText("Authorization Cancelled")
-            self.prog_detail.setText("Password prompt was dismissed.")
+            self.prog_detail.setText("Administrator prompt was dismissed.")
         else:
             self.prog_stage.setText("Action did not complete")
+            if self.last_log_line:
+                self.prog_detail.setText(self.last_log_line)
+            if not self.log_box.isVisible():
+                self.log_box.setVisible(True)
+                self.btn_toggle_log.setText("Hide Activity Log")
+
+    def closeEvent(self, event) -> None:
+        if self.busy and not self.btn_cancel.isVisible():
+            QMessageBox.warning(
+                self,
+                "Update in Progress",
+                "Packages are currently being installed. Wait a moment for the step to finish before closing.",
+            )
+            event.ignore()
+            return
+        if self.proc and self.proc.state() != QProcess.ProcessState.NotRunning:
+            self.proc.terminate()
+            self.proc.waitForFinished(2000)
+        event.accept()
 
     def apply_schedule(self) -> None:
         mode = self.sched_combo.currentData()

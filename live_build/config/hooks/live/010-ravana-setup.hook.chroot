@@ -59,6 +59,8 @@ for osr in /etc/os-release /usr/lib/os-release; do
     if [ -f "$osr" ] && [ ! -L "$osr" ]; then
         sed -i 's|^PRETTY_NAME=.*|PRETTY_NAME="Ravana OS 1.0"|; s|^NAME=.*|NAME="Ravana OS"|' "$osr"
         for kv in \
+            'VERSION_ID="1.0"' \
+            'VERSION="1.0"' \
             'LOGO="ravana-os"' \
             'ANSI_COLOR="0;38;2;210;31;60"' \
             'HOME_URL="https://github.com/akilaisadev/ravana-os"' \
