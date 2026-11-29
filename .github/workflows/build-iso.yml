@@ -108,6 +108,16 @@ jobs:
           fi
           sudo apt-get update && sudo apt-get install -y --no-install-recommends rclone
           rclone copy release-files "r2:${R2_BUCKET}/" --s3-no-head --s3-chunk-size 64M --transfers 4 -v
+          # Remove old / stale ISOs from Cloudflare R2 after the new upload succeeds
+          VARIANT_INPUT="${{ inputs.variant || 'both' }}"
+          while IFS= read -r remote_file; do
+            [ -n "$remote_file" ] || continue
+            [ -e "release-files/$remote_file" ] && continue
+            if [ "$VARIANT_INPUT" = "both" ] || [[ "$remote_file" == *netinst* ]] || [[ "$remote_file" == *.part_* ]] || [[ "$remote_file" == "${VARIANT_INPUT}."* ]]; then
+              echo "Removing old R2 object: $remote_file"
+              rclone deletefile "r2:${R2_BUCKET}/${remote_file}" --s3-no-head || true
+            fi
+          done < <(rclone lsf "r2:${R2_BUCKET}/" --files-only)
           rclone lsf "r2:${R2_BUCKET}/" --format pst
 
       - name: Prepare GitHub Release assets (split only if >= 1950 MB)
@@ -127,6 +137,21 @@ jobs:
             fi
           done
           ls -lh ../upload
+
+      - name: Remove superseded GitHub Release assets
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.publish_release }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VARIANT_INPUT="${{ inputs.variant || 'both' }}"
+          existing=$(gh release view iso-latest --json assets --jq '.assets[].name' 2>/dev/null || true)
+          for asset in $existing; do
+            [ -e "upload/$asset" ] && continue
+            if [ "$VARIANT_INPUT" = "both" ] || [[ "$asset" == *netinst* ]] || [[ "$asset" == "${VARIANT_INPUT}."* ]]; then
+              echo "Deleting stale release asset: $asset"
+              gh release delete-asset iso-latest "$asset" --yes || true
+            fi
+          done
 
       - name: Publish to rolling GitHub Release
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.publish_release }}
