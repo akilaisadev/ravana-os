@@ -107,29 +107,51 @@ jobs:
             exit 0
           fi
           sudo apt-get update && sudo apt-get install -y --no-install-recommends rclone
-          rclone copy release-files "r2:${R2_BUCKET}/" --s3-no-head --s3-chunk-size 64M --transfers 4 -v
-          # Remove old / stale ISOs from Cloudflare R2 after the new upload succeeds
+          # Upload ONLY the latest unsplit .iso file(s) to Cloudflare R2
+          rclone copy release-files "r2:${R2_BUCKET}/" --include "*.iso" --exclude "*" --s3-no-head --s3-chunk-size 64M --transfers 4 -v
+          # Remove any old ISOs or non-ISO files from Cloudflare R2 after upload succeeds
           VARIANT_INPUT="${{ inputs.variant || 'both' }}"
           while IFS= read -r remote_file; do
             [ -n "$remote_file" ] || continue
+            if [[ "$remote_file" != *.iso ]]; then
+              echo "Removing non-ISO R2 object: $remote_file"
+              rclone deletefile "r2:${R2_BUCKET}/${remote_file}" --s3-no-head || true
+              continue
+            fi
             [ -e "release-files/$remote_file" ] && continue
-            if [ "$VARIANT_INPUT" = "both" ] || [[ "$remote_file" == *netinst* ]] || [[ "$remote_file" == *.part_* ]] || [[ "$remote_file" == "${VARIANT_INPUT}."* ]]; then
-              echo "Removing old R2 object: $remote_file"
+            if [ "$VARIANT_INPUT" = "both" ] || [[ "$remote_file" == *netinst* ]] || [[ "$remote_file" == "${VARIANT_INPUT}."* ]]; then
+              echo "Removing old R2 ISO: $remote_file"
               rclone deletefile "r2:${R2_BUCKET}/${remote_file}" --s3-no-head || true
             fi
           done < <(rclone lsf "r2:${R2_BUCKET}/" --files-only)
           rclone lsf "r2:${R2_BUCKET}/" --format pst
 
-      - name: Prepare GitHub Release assets (split only if >= 1950 MB)
+      - name: Prepare GitHub Release assets (ISO only; split if >= 1950 MB)
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.publish_release }}
         run: |
           mkdir -p upload
           cd release-files
+          {
+            echo "**100% Offline** Live KDE Plasma 6 + Calamares Installer ISO for **Ravana OS** (Debian 13 Trixie base)."
+            echo "Boots straight into a dark frosted-glass KDE Plasma 6 live desktop and installs completely offline onto SSD/NVMe."
+            echo ""
+            echo "- \`ravana-os.iso\` — AMD / Intel GPUs"
+            echo "- \`ravana-os-nvidia.iso\` — NVIDIA GPUs (\`nvidia-driver\` + \`nvidia-vulkan-icd\` + RTD3 battery power tuning)"
+            echo ""
+            echo "### SHA256 Checksums"
+            echo '```text'
+            cat *.iso.sha256
+            echo '```'
+            echo ""
+            echo "If an ISO is split into \`.part_*\` chunks:"
+            echo '```bash'
+            echo "cat ravana-os.iso.part_* > ravana-os.iso"
+            echo '```'
+          } > ../release-body.md
           for iso in *.iso; do
             [ -f "$iso" ] || continue
             size_mb=$(($(stat -c%s "$iso") / 1048576))
             echo "$iso size: ${size_mb} MB"
-            cp "${iso}.sha256" ../upload/
             if [ "$size_mb" -lt 1950 ]; then
               cp "$iso" ../upload/
             else
@@ -147,7 +169,7 @@ jobs:
           existing=$(gh release view iso-latest --json assets --jq '.assets[].name' 2>/dev/null || true)
           for asset in $existing; do
             [ -e "upload/$asset" ] && continue
-            if [ "$VARIANT_INPUT" = "both" ] || [[ "$asset" == *netinst* ]] || [[ "$asset" == "${VARIANT_INPUT}."* ]]; then
+            if [ "$VARIANT_INPUT" = "both" ] || [[ "$asset" == *.sha256 ]] || [[ "$asset" == *netinst* ]] || [[ "$asset" == "${VARIANT_INPUT}."* ]]; then
               echo "Deleting stale release asset: $asset"
               gh release delete-asset iso-latest "$asset" --yes || true
             fi
@@ -161,16 +183,5 @@ jobs:
           name: "Ravana OS Offline Live ISO (Latest)"
           prerelease: true
           make_latest: false
-          body: |
-            **100% Offline** Live KDE Plasma 6 + Calamares Installer ISO for **Ravana OS** (Debian 13 Trixie base).
-            Boots straight into a sleek dark KDE Plasma 6 live desktop and installs completely offline onto SSD/NVMe.
-
-            - `ravana-os.iso` — AMD / Intel GPUs
-            - `ravana-os-nvidia.iso` — NVIDIA GPUs (`nvidia-driver` + `nvidia-vulkan-icd` + RTD3 battery power tuning)
-
-            If an ISO exceeds 1950 MB and was split into `.part_*` chunks:
-            ```bash
-            cat ravana-os.iso.part_* > ravana-os.iso
-            sha256sum -c ravana-os.iso.sha256
-            ```
+          body_path: release-body.md
           files: upload/*
