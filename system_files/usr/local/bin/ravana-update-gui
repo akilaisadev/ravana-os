@@ -180,8 +180,8 @@ class RavanaUpdateCenter(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle("Ravana OS Update Center")
-        self.resize(840, 740)
-        self.setMinimumSize(740, 620)
+        self.resize(880, 750)
+        self.setMinimumSize(780, 620)
         if Path(LOGO_PATH).exists():
             self.setWindowIcon(QIcon(LOGO_PATH))
 
@@ -225,6 +225,7 @@ class RavanaUpdateCenter(QMainWindow):
         self.hero_title.setObjectName("HeroTitle")
         self.hero_sub = QLabel("Connected to Ravana Servers • Checking status...")
         self.hero_sub.setObjectName("Muted")
+        self.hero_sub.setWordWrap(True)
         title_col.addWidget(self.hero_title)
         title_col.addWidget(self.hero_sub)
         hl.addLayout(title_col, 1)
