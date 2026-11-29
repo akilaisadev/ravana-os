@@ -110,6 +110,7 @@ jobs:
           sudo chroot rootfs bash /run.sh
           sudo chown -R "$USER:$USER" shots
           cat shots/steps.log || true
+          cat shots/ksplash.log || true
           tail -n 30 shots/kwin.log || true
 
           /usr/bin/python3 - <<'PY'

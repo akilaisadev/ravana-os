@@ -17,9 +17,10 @@ if [ -f /etc/xdg/menus/plasma-applications.menu ] && [ ! -e /etc/xdg/menus/appli
 fi
 gtk-update-icon-cache -f /usr/share/icons/hicolor >/dev/null 2>&1 || true
 
-if ! command -v Xvfb >/dev/null 2>&1 || ! command -v import >/dev/null 2>&1; then
+if ! command -v Xvfb >/dev/null 2>&1 || ! command -v import >/dev/null 2>&1 || ! command -v xdotool >/dev/null 2>&1 || ! dpkg -s qml6-module-qtquick-shapes >/dev/null 2>&1; then
     DEBIAN_FRONTEND=noninteractive apt-get update -qq
-    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends xvfb imagemagick x11-utils >/dev/null
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+        xvfb imagemagick x11-utils xdotool qml6-module-qtquick-shapes >/dev/null
 fi
 
 cat > /home/ravana/session.sh <<'SESSION'
@@ -49,9 +50,9 @@ sleep 2
 
 # Capture startup login splash animation (KSplash Ignition mid-choreography)
 if command -v ksplashqml >/dev/null 2>&1; then
-    ksplashqml org.ravana.desktop --test >/dev/null 2>&1 &
+    ksplashqml org.ravana.desktop --test >"$OUT/ksplash.log" 2>&1 &
     KSPID=$!
-    shot 00-startup-splash 1.6
+    shot 00-startup-splash 2.5
     kill "$KSPID" 2>/dev/null || true
     sleep 1
 fi
@@ -67,24 +68,11 @@ sleep 6
 
 shot 01-desktop 2
 
-# Open Kickoff app menu via explicit globalShortcut
-KICK_SC=$(dbus-send --session --print-reply --dest=org.kde.plasmashell /PlasmaShell \
-    org.kde.PlasmaShell.evaluateScript string:'
-var ps = panels();
-for (var i = 0; i < ps.length; i++) {
-    var ws = ps[i].widgets("org.kde.plasma.kickoff");
-    if (ws.length) {
-        ws[0].globalShortcut = "Meta+Alt+K";
-        print("activate widget " + ws[0].id);
-        break;
-    }
-}' 2>/dev/null | grep -o 'activate widget [0-9]*' | head -1)
-if [ -n "$KICK_SC" ]; then
-    dbus-send --session --print-reply --dest=org.kde.kglobalaccel /component/plasmashell \
-        org.kde.kglobalaccel.Component.invokeShortcut string:"$KICK_SC" >/dev/null 2>&1 || true
+# Open Kickoff app menu via direct X11 click on the top-left launcher icon
+if command -v xdotool >/dev/null 2>&1; then
+    xdotool mousemove 24 24 click 1
     shot 02-kickoff 2
-    dbus-send --session --print-reply --dest=org.kde.kglobalaccel /component/plasmashell \
-        org.kde.kglobalaccel.Component.invokeShortcut string:"$KICK_SC" >/dev/null 2>&1 || true
+    xdotool key Escape
     sleep 1
 fi
 
