@@ -135,16 +135,20 @@ def pill(ctx, x, y, w, h):
 
 
 # ----------------------------------------------------------------------------
-# The Ravana crown mark (100 x 100 design grid)
+# The Ravana crown mark (100 x 100 design grid, precision-cut tips for crisp 22px+ rendering)
 # ----------------------------------------------------------------------------
 CROWN_BODY = [
-    (16.0, 70.0), (5.0, 29.0), (24.5, 47.0), (29.0, 15.0), (41.5, 38.0),
-    (50.0, 3.0), (58.5, 38.0), (71.0, 15.0), (75.5, 47.0), (95.0, 29.0),
-    (84.0, 70.0),
+    (16.5, 70.0),
+    (7.0, 29.0), (9.0, 28.0), (24.5, 47.0),
+    (29.0, 16.0), (31.0, 16.0), (40.5, 39.5),
+    (49.0, 4.5), (51.0, 4.5), (59.5, 39.5),
+    (69.0, 16.0), (71.0, 16.0), (75.5, 47.0),
+    (91.0, 28.0), (93.0, 29.0),
+    (83.5, 70.0),
 ]
-CROWN_GEM = [(50.0, 42.0), (57.0, 54.0), (50.0, 66.0), (43.0, 54.0)]
-CROWN_BAND = (16.0, 78.0, 68.0, 11.0, 3.2)   # x, y, w, h, radius
-CROWN_BBOX = (5.0, 3.0, 95.0, 89.0)          # tight bounds of the mark
+CROWN_GEM = [(50.0, 39.5), (57.5, 52.5), (50.0, 65.5), (42.5, 52.5)]
+CROWN_BAND = (16.5, 78.5, 67.0, 10.5, 3.5)   # x, y, w, h, radius
+CROWN_BBOX = (7.0, 4.5, 93.0, 89.0)          # tight bounds of the mark
 
 
 def _poly(ctx, pts):
@@ -196,7 +200,7 @@ def clip_poly(subject, clip):
     return out_
 
 
-def draw_crown(ctx, cx, cy, size, style="color"):
+def draw_crown(ctx, cx, cy, size, style="color", crisp_small=False):
     """Draw the mark centred at (cx, cy); `size` = width of the mark."""
     x0, y0, x1, y1 = CROWN_BBOX
     k = size / (x1 - x0)
@@ -212,23 +216,27 @@ def draw_crown(ctx, cx, cy, size, style="color"):
         ctx.set_source_rgba(*rgb("#1D1D1F"))
         ctx.fill()
     else:
-        # base gradient
+        # Rich jewel-ruby base gradient (vivid at small panel sizes without milky pink wash)
         crown_paths(ctx)
-        g = cairo.LinearGradient(0, 3, 0, 89)
-        g.add_color_stop_rgba(0.0, *rgb(CRIMSON_HI))
-        g.add_color_stop_rgba(0.55, *rgb(CRIMSON))
-        g.add_color_stop_rgba(1.0, *rgb(CRIMSON_LO))
+        g = cairo.LinearGradient(0, 4.5, 0, 89)
+        g.add_color_stop_rgba(0.0, *rgb("#FF3B5C"))
+        g.add_color_stop_rgba(0.55, *rgb("#E0193C"))
+        g.add_color_stop_rgba(1.0, *rgb("#A30B27"))
         ctx.set_source(g)
         ctx.fill()
-        # cut-crystal facets: four planes catching light from the upper left.
-        # Geometry is intersected exactly (no clip paths), because QtSvg -
-        # which renders KDE icons and the splash - ignores SVG clipPath.
-        facets = [
-            ([(0, 0), (29, 15), (35, 100), (0, 100)], (1, 1, 1), 0.07),
-            ([(29, 15), (50, 0), (50, 100), (35, 100)], (1, 1, 1), 0.16),
-            ([(50, 0), (71, 15), (65, 100), (50, 100)], rgb(CRIMSON_DEEP)[:3], 0.42),
-            ([(71, 15), (100, 0), (100, 100), (65, 100)], rgb(CRIMSON_DEEP)[:3], 0.22),
-        ]
+        # Cut-crystal architectural facets (exact polygon clipping; no horizontal mid-cut seam)
+        if crisp_small:
+            facets = [
+                ([(0, 0), (50, 0), (50, 100), (0, 100)], (1, 1, 1), 0.10),
+                ([(50, 0), (100, 0), (100, 100), (50, 100)], rgb("#5C0416")[:3], 0.28),
+            ]
+        else:
+            facets = [
+                ([(0, 0), (30, 16), (35, 100), (0, 100)], (1, 1, 1), 0.06),
+                ([(30, 16), (50, 0), (50, 100), (35, 100)], (1, 1, 1), 0.13),
+                ([(50, 0), (70, 16), (65, 100), (50, 100)], rgb("#5C0416")[:3], 0.36),
+                ([(70, 16), (100, 0), (100, 100), (65, 100)], rgb("#5C0416")[:3], 0.18),
+            ]
         ctx.set_fill_rule(cairo.FILL_RULE_EVEN_ODD)
         for pts, col, a in facets:
             for sub in (clip_poly(CROWN_BODY, pts), clip_poly(CROWN_GEM, pts)):
@@ -236,16 +244,6 @@ def draw_crown(ctx, cx, cy, size, style="color"):
                     _poly(ctx, sub)
             ctx.set_source_rgba(*col, a)
             ctx.fill()
-        # soft specular sheen on the upper body
-        band = [(0, 0), (100, 0), (100, 48), (0, 48)]
-        for sub in (clip_poly(CROWN_BODY, band), clip_poly(CROWN_GEM, band)):
-            if len(sub) >= 3:
-                _poly(ctx, sub)
-        g3 = cairo.LinearGradient(0, 3, 0, 48)
-        g3.add_color_stop_rgba(0.0, 1, 1, 1, 0.22)
-        g3.add_color_stop_rgba(1.0, 1, 1, 1, 0.0)
-        ctx.set_source(g3)
-        ctx.fill()
         ctx.new_path()
     ctx.restore()
 
@@ -329,8 +327,8 @@ ICON_SIZES = [16, 22, 24, 32, 48, 64, 128, 256, 512]
 
 
 def render_logo(ctx, size, style):
-    pad = size * (0.06 if size >= 32 else 0.02)
-    draw_crown(ctx, size / 2, size / 2, size - 2 * pad, style)
+    pad = size * (0.06 if size >= 32 else 0.04)
+    draw_crown(ctx, size / 2, size / 2, size - 2 * pad, style, crisp_small=(size <= 32))
 
 
 def render_os_tile(ctx, size):
@@ -973,8 +971,8 @@ def _img_tag(im, x, y, w, h):
 
 
 def frame_svg(R, margins, alpha, shadow=True, shadow_size=22, shadow_dy=5,
-              shadow_opacity=0.55, hairline=True, center=16):
-    s_ = 0.5
+              shadow_opacity=0.55, hairline=True, center=16, smoothing=0.35):
+    s_ = smoothing
     p = min((1 + s_) * R, 1e9)
     B = int(math.ceil(p))
     C = center
@@ -990,9 +988,9 @@ def frame_svg(R, margins, alpha, shadow=True, shadow_size=22, shadow_dy=5,
     }
     defs = [STYLE,
             '<linearGradient id="hl" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="%d">'
-            '<stop offset="0" stop-color="#fff" stop-opacity="0.17"/>'
-            '<stop offset="0.5" stop-color="#fff" stop-opacity="0.07"/>'
-            '<stop offset="1" stop-color="#fff" stop-opacity="0.05"/></linearGradient>' % F]
+            '<stop offset="0" stop-color="#fff" stop-opacity="0.12"/>'
+            '<stop offset="0.4" stop-color="#fff" stop-opacity="0.07"/>'
+            '<stop offset="1" stop-color="#fff" stop-opacity="0.06"/></linearGradient>' % F]
     order = {"topright": 0, "bottomright": 1, "bottomleft": 2, "topleft": 3}
     inner = {"topleft": (B, B), "topright": (B + C, B), "bottomright": (B + C, B + C),
              "bottomleft": (B, B + C)}
@@ -1175,15 +1173,15 @@ def gen_desktoptheme():
     if os.path.isdir(root):
         shutil.rmtree(root)
     specs = {
-        # file: (radius, margins t,b,l,r, shadow params). Note 2*ceil(1.5*R) <= 24 < 32px top bar height.
-        "widgets/panel-background.svgz": dict(R=8, margins=(4, 4, 7, 7), shadow_size=8, shadow_dy=2,
-                                              shadow_opacity=0.38),
-        "dialogs/background.svgz": dict(R=14, margins=(10, 10, 10, 10), shadow_size=22, shadow_dy=6,
-                                        shadow_opacity=0.50),
-        "widgets/tooltip.svgz": dict(R=8, margins=(6, 6, 8, 8), shadow_size=10, shadow_dy=2,
-                                     shadow_opacity=0.35),
+        # file: (radius, margins t,b,l,r, shadow params). 2*ceil(1.25*11) = 28 < 32px top bar height.
+        "widgets/panel-background.svgz": dict(R=11, smoothing=0.25, margins=(4, 4, 7, 7),
+                                              shadow_size=6, shadow_dy=2, shadow_opacity=0.22),
+        "dialogs/background.svgz": dict(R=14, smoothing=0.35, margins=(10, 10, 10, 10),
+                                        shadow_size=20, shadow_dy=6, shadow_opacity=0.45),
+        "widgets/tooltip.svgz": dict(R=9, smoothing=0.35, margins=(6, 6, 8, 8),
+                                     shadow_size=10, shadow_dy=2, shadow_opacity=0.32),
     }
-    variants = {"": 0.84, "translucent/": 0.60, "opaque/": 1.0, "solid/": 1.0}
+    variants = {"": 0.88, "translucent/": 0.68, "opaque/": 1.0, "solid/": 1.0}
     for prefix, alpha in variants.items():
         for f, kw in specs.items():
             write_svgz(os.path.join(root, prefix + f), frame_svg(alpha=alpha, **kw))
