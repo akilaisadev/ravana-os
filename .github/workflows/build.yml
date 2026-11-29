@@ -18,7 +18,7 @@ jobs:
       - name: Check shell scripts, JSON, YAML, and live-build layout
         run: |
           set -euo pipefail
-          for f in live_build/*.sh live_build/config/hooks/live/*.hook.chroot live_build/config/hooks/live/*.hook.binary scripts/*.sh system_files/etc/profile.d/*.sh system_files/usr/local/bin/*; do
+          for f in live_build/*.sh live_build/config/hooks/live/*.hook.chroot live_build/config/hooks/live/*.hook.binary scripts/*.sh system_files/etc/profile.d/*.sh system_files/usr/local/bin/* .github/screenshot/*; do
             [ -f "$f" ] || continue
             echo "Checking $f"
             if head -n 1 "$f" | grep -q python; then

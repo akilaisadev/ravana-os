@@ -1,0 +1,177 @@
+name: Desktop UI Screenshots
+
+# Captures live KDE Plasma 6 UI screenshots headless in the cloud from the built
+# Debian 13 ISO (with optional fast-lane overlay of system_files/ on UI pushes)
+# and retains only the latest 2 preview releases / artifact runs.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'system_files/**'
+      - 'live_build/config/hooks/live/**'
+      - '.github/screenshot/**'
+      - '.github/workflows/screenshot.yml'
+  workflow_run:
+    workflows: ["Build Ravana OS Offline ISO"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: ui-screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screenshot:
+    name: Capture Desktop UI Previews
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h
+
+      - name: Install tools and enable virtual GPU (vgem)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            squashfs-tools p7zip-full rclone python3-pil "linux-modules-extra-$(uname -r)" || true
+          sudo modprobe vgem || true
+          ls -la /dev/dri || true
+
+      - name: Fetch latest ravana-os.iso
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          RCLONE_CONFIG_R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          RCLONE_CONFIG_R2_NO_CHECK_BUCKET: 'true'
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          mkdir -p iso-src
+          if [ "${{ github.event_name }}" = "workflow_run" ]; then
+            gh run download "${{ github.event.workflow_run.id }}" -n ravana-os-iso -D iso-src || true
+          fi
+          if [ ! -f iso-src/ravana-os.iso ] && [ -n "${RCLONE_CONFIG_R2_ACCESS_KEY_ID}" ] && [ -n "${R2_BUCKET}" ]; then
+            rclone copyto "r2:${R2_BUCKET}/ravana-os.iso" iso-src/ravana-os.iso --s3-no-head || true
+          fi
+          if [ ! -f iso-src/ravana-os.iso ]; then
+            gh release download iso-latest -p 'ravana-os.iso*' -D iso-src
+            if [ -f iso-src/ravana-os.iso.part_aa ]; then
+              cat iso-src/ravana-os.iso.part_* > iso-src/ravana-os.iso
+              rm -f iso-src/ravana-os.iso.part_*
+            fi
+          fi
+          ls -lh iso-src/ravana-os.iso
+
+      - name: Extract rootfs and capture Plasma 6 UI screenshots
+        run: |
+          7z e -y iso-src/ravana-os.iso live/filesystem.squashfs -oiso-src >/dev/null
+          rm -f iso-src/ravana-os.iso
+          sudo unsquashfs -q -d rootfs iso-src/filesystem.squashfs
+          rm -rf iso-src
+
+          # Apply commit's system_files directly for fast UI feedback on push/dispatch
+          if [ "${{ github.event_name }}" != "workflow_run" ]; then
+            sudo cp -a system_files/. rootfs/
+            sudo chmod +x rootfs/usr/local/bin/ravana-update* || true
+            rm -f rootfs/usr/share/icons/hicolor/scalable/apps/ravana-logo*.svg
+          fi
+
+          mkdir -p shots previews
+          sudo cp .github/screenshot/capture.py rootfs/capture.py
+          sudo cp .github/screenshot/run.sh rootfs/run.sh
+          sudo chmod +x rootfs/run.sh
+
+          cleanup() {
+            for m in rootfs/dev/dri rootfs/dev/pts rootfs/dev rootfs/sys rootfs/proc rootfs/shots; do
+              sudo umount -lf "$m" 2>/dev/null || true
+            done
+          }
+          trap cleanup EXIT
+
+          sudo mkdir -p rootfs/shots rootfs/dev/dri rootfs/dev/pts rootfs/proc rootfs/sys
+          sudo mount --bind /proc rootfs/proc
+          sudo mount --bind /sys rootfs/sys
+          sudo mount --bind /dev rootfs/dev
+          sudo mount --bind /dev/pts rootfs/dev/pts
+          [ -d /dev/dri ] && sudo mount --bind /dev/dri rootfs/dev/dri || true
+          sudo mount --bind "$PWD/shots" rootfs/shots
+          sudo cp /etc/resolv.conf rootfs/etc/resolv.conf 2>/dev/null || true
+
+          sudo chroot rootfs bash /run.sh
+          sudo chown -R "$USER:$USER" shots
+          cat shots/steps.log || true
+          tail -n 30 shots/kwin.log || true
+
+          python3 - <<'PY'
+          import glob, os
+          from PIL import Image
+          for p in sorted(glob.glob("shots/*.png")):
+              out = os.path.join("previews", os.path.basename(p)[:-4] + ".jpg")
+              Image.open(p).convert("RGB").resize((1280, 720), Image.LANCZOS).save(out, quality=85)
+              print("Preview:", out)
+          PY
+          ls -lh previews shots
+
+      - name: Upload screenshot artifacts
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-previews-r${{ github.run_number }}
+          path: |
+            previews/*.jpg
+            shots/*.png
+            shots/steps.log
+            shots/kwin.log
+          retention-days: 7
+
+      - name: Publish UI preview release (keeps latest 2)
+        if: success() && hashFiles('previews/*.jpg') != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ui-preview-r${{ github.run_number }}
+          name: "Ravana OS UI Preview #${{ github.run_number }} (${{ github.sha }})"
+          prerelease: true
+          make_latest: false
+          body: |
+            Automated headless KDE Plasma 6 UI previews for commit `${{ github.sha }}`.
+            Download any `.jpg` / `.png` asset below to inspect the rendered desktop, Kickoff menu, Ravana OS Update Center, PCManFM-Qt, FSearch, About System, and Konsole without downloading the 2 GB ISO.
+          files: |
+            previews/*.jpg
+            shots/*.png
+
+      - name: Prune old UI preview releases and workflow runs (keep latest 2)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Keep only the 2 newest ui-preview-* releases (+ clean their git tags)
+          gh release list --limit 50 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | startswith("ui-preview-"))] | sort_by(.createdAt) | reverse | .[2:][].tagName' \
+            | while read -r old_tag; do
+                [ -n "$old_tag" ] || continue
+                echo "Deleting old UI preview release: $old_tag"
+                gh release delete "$old_tag" --yes --cleanup-tag || true
+              done
+
+          # Keep only the 2 newest Desktop UI Screenshots workflow runs (removes old artifacts)
+          gh api "repos/${{ github.repository }}/actions/workflows/screenshot.yml/runs?per_page=30" \
+            --jq '[.workflow_runs[] | select(.id != ${{ github.run_id }})] | sort_by(.created_at) | reverse | .[1:][].id' \
+            | while read -r old_run; do
+                [ -n "$old_run" ] || continue
+                echo "Deleting old UI screenshot run & artifacts: $old_run"
+                gh api -X DELETE "repos/${{ github.repository }}/actions/runs/${old_run}" || true
+              done
