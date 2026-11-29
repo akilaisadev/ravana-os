@@ -12,7 +12,7 @@ for (var i = 0; i < ds.length; i++) {
 // ---- Top bar ----
 var bar = new Panel;
 bar.location = "top";
-bar.height = Math.round(gridUnit * 1.9);
+bar.height = Math.round(gridUnit * 1.75);
 bar.floating = true;
 
 var launcher = bar.addWidget("org.kde.plasma.kickoff");
@@ -22,8 +22,9 @@ launcher.writeConfig("favoritesPortedToKAstats", true);
 launcher.writeConfig("favorites", [
     "install-ravana.desktop",
     "ravana-update.desktop",
+    "pcmanfm-qt.desktop",
+    "io.github.cboxdoerfer.FSearch.desktop",
     "org.kde.konsole.desktop",
-    "org.kde.dolphin.desktop",
     "firefox-esr.desktop",
     "org.kde.kate.desktop",
     "org.kde.plasma-systemmonitor.desktop",
@@ -44,7 +45,7 @@ clock.writeConfig("dateDisplayFormat", "BesideTime");
 // ---- Floating bottom dock ----
 var dock = new Panel;
 dock.location = "bottom";
-dock.height = Math.round(gridUnit * 3.2);
+dock.height = Math.round(gridUnit * 3.1);
 dock.alignment = "center";
 dock.lengthMode = "fit";
 dock.floating = true;
@@ -53,15 +54,16 @@ dock.hiding = "dodgewindows";
 var tasks = dock.addWidget("org.kde.plasma.icontasks");
 tasks.currentConfigGroup = ["General"];
 tasks.writeConfig("launchers", [
-    "applications:org.kde.dolphin.desktop",
+    "applications:pcmanfm-qt.desktop",
+    "applications:io.github.cboxdoerfer.FSearch.desktop",
     "applications:firefox-esr.desktop",
     "applications:org.kde.konsole.desktop",
     "applications:org.kde.kate.desktop",
-    "applications:org.kde.plasma-systemmonitor.desktop",
+    "applications:ravana-update.desktop",
     "applications:systemsettings.desktop"
 ].join(","));
 tasks.writeConfig("indicateAudioStreams", "true");
-tasks.writeConfig("iconSpacing", "1");
+tasks.writeConfig("iconSpacing", "2");
 
 dock.addWidget("org.kde.plasma.marginsseparator");
 dock.addWidget("org.kde.plasma.trash");

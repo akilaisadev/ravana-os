@@ -17,14 +17,21 @@ if ! command -v starship >/dev/null 2>&1; then
     curl -fsSL https://starship.rs/install.sh | sh -s -- -y --bin-dir /usr/local/bin || true
 fi
 
-# Enable core, dev, RAM, battery, update-check, and display services
-chmod +x /usr/local/bin/ravana-update || true
+# Enable core, dev, RAM, battery, update-check, fast search, and display services
+chmod +x /usr/local/bin/ravana-update /usr/local/bin/ravana-update-gui || true
 printf '1.0.0\n' > /etc/ravana-version
-for unit in NetworkManager.service sddm.service earlyoom.service zramswap.service tuned.service tuned-ppd.service irqbalance.service apt-daily.timer ravana-os-update.timer; do
+for unit in NetworkManager.service sddm.service earlyoom.service zramswap.service tuned.service tuned-ppd.service irqbalance.service apt-daily.timer ravana-os-update.timer plocate-updatedb.timer; do
     if systemctl list-unit-files "$unit" --no-legend 2>/dev/null | grep -q .; then
         systemctl enable "$unit" || true
     fi
 done
+
+# Keep Plasma desktop manager clean (prevent pcmanfm-qt LXQt desktop from overriding Plasma)
+if [ -f /etc/xdg/autostart/lxqt-desktop.desktop ]; then
+    grep -q '^Hidden=' /etc/xdg/autostart/lxqt-desktop.desktop \
+        && sed -i 's|^Hidden=.*|Hidden=true|' /etc/xdg/autostart/lxqt-desktop.desktop \
+        || echo 'Hidden=true' >> /etc/xdg/autostart/lxqt-desktop.desktop
+fi
 
 # Keep silent background installers disabled so user controls when to pause or apply updates
 for unit in ModemManager.service NetworkManager-wait-online.service apt-daily-upgrade.timer unattended-upgrades.service ravana-flatpak-update.timer; do

@@ -1,4 +1,4 @@
-# Ravana OS: zstd-compressed ZRAM swap via zram-tools
+# Ravana OS: zstd-compressed ZRAM swap via zram-tools (60% gives potato PCs smooth headroom)
 ALGO=zstd
-PERCENT=50
+PERCENT=60
 PRIORITY=100

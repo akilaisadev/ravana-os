@@ -1,203 +1,699 @@
-#!/usr/bin/env bash
-# Ravana OS Update Manager:
-# - Checks automatically (via ravana-os-update.timer --notify) without forcing installs
-# - Lets the user review and proceed (`ravana-update`), pause (`--pause`), or resume (`--resume`)
-set -euo pipefail
+#!/usr/bin/env python3
+"""Ravana OS Update Manager backend & CLI.
 
-REPO="${RAVANA_REPO:-akilaisadev/ravana-os}"
-VERSION_FILE="/etc/ravana-version"
-PAUSE_FILE="/etc/ravana-update-paused"
-CURRENT_VER="0.0.0"
-[ -f "$VERSION_FILE" ] && CURRENT_VER="$(tr -d '[:space:]' < "$VERSION_FILE")"
+Handles OS release checks, APT system updates, Flatpak app updates, pause/resume,
+and systemd timer scheduling without exposing upstream mirror/repo URLs.
+"""
+from __future__ import annotations
 
-need_root() {
-    if [ "$(id -u)" -ne 0 ]; then
-        exec sudo "$0" "$@"
-    fi
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.error
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+REPO = os.environ.get("RAVANA_REPO", "akilaisadev/ravana-os")
+VERSION_FILE = Path("/etc/ravana-version")
+PAUSE_FILE = Path("/etc/ravana-update-paused")
+SCHEDULE_FILE = Path("/etc/ravana-update-schedule")
+TIMER_DROPIN_DIR = Path("/etc/systemd/system/ravana-os-update.timer.d")
+TIMER_DROPIN = TIMER_DROPIN_DIR / "schedule.conf"
+
+SCHEDULE_MAP = {
+    "6h": ("Every 6 Hours", "*-*-* 00/6:00:00"),
+    "daily": ("Daily", "daily"),
+    "weekly": ("Weekly", "weekly"),
+    "manual": ("Manual Only", ""),
 }
 
-is_paused() {
-    [ -f "$PAUSE_FILE" ]
-}
+URL_RE = re.compile(r"https?://\S+|ftp://\S+", re.IGNORECASE)
+HOST_RE = re.compile(
+    r"\b[\w.-]*\.(?:debian\.org|ubuntu\.com|flathub\.org|github(?:usercontent)?\.com|"
+    r"r2\.dev|cloudflare(?:storage)?\.com|fastly\.net|cloudfront\.net)\S*",
+    re.IGNORECASE,
+)
 
-notify_desktop() {
-    local title="$1" body="$2"
-    command -v notify-send >/dev/null 2>&1 || return 0
-    while read -r uid user _; do
-        local bus="/run/user/${uid}/bus"
-        if [ -S "$bus" ]; then
-            runuser -u "$user" -- env DBUS_SESSION_BUS_ADDRESS="unix:path=${bus}" \
-                notify-send -a "Ravana OS" -i /usr/share/icons/hicolor/scalable/apps/ravana-logo.svg \
-                "$title" "$body" >/dev/null 2>&1 || true
-        fi
-    done < <(loginctl list-users --no-legend 2>/dev/null || true)
-}
 
-fetch_release_info() {
-    local json
-    json="$(curl -fsSL -H 'Accept: application/vnd.github+json' \
-        "https://api.github.com/repos/${REPO}/releases/latest" 2>/dev/null || true)"
-    if [ -z "$json" ]; then
-        echo "" "" ""
+def sanitize(text: str) -> str:
+    """Strip any external server/mirror URLs so only Ravana Servers appear."""
+    if not text:
+        return ""
+    cleaned = URL_RE.sub("Ravana Servers", text)
+    cleaned = HOST_RE.sub("Ravana Servers", cleaned)
+    return cleaned.strip()
+
+
+def read_current_version() -> str:
+    if VERSION_FILE.exists():
+        return VERSION_FILE.read_text(encoding="utf-8", errors="replace").strip() or "1.0.0"
+    return "1.0.0"
+
+
+def read_pause_state() -> dict:
+    if not PAUSE_FILE.exists():
+        return {"paused": False, "since": None, "until": None}
+    raw = PAUSE_FILE.read_text(encoding="utf-8", errors="replace").strip()
+    try:
+        data = json.loads(raw)
+        if isinstance(data, dict):
+            until = data.get("until")
+            if until:
+                try:
+                    dt_until = datetime.fromisoformat(until)
+                    if dt_until.tzinfo is None:
+                        dt_until = dt_until.replace(tzinfo=timezone.utc)
+                    if datetime.now(timezone.utc) >= dt_until:
+                        return {"paused": False, "since": None, "until": None, "expired": True}
+                except ValueError:
+                    pass
+            return {
+                "paused": True,
+                "since": data.get("since"),
+                "until": until,
+            }
+    except json.JSONDecodeError:
+        pass
+    return {"paused": True, "since": raw or None, "until": None}
+
+
+def read_schedule() -> str:
+    if SCHEDULE_FILE.exists():
+        raw = SCHEDULE_FILE.read_text(encoding="utf-8", errors="replace").strip()
+        try:
+            data = json.loads(raw)
+            mode = data.get("mode", "daily")
+            if mode in SCHEDULE_MAP:
+                return mode
+        except json.JSONDecodeError:
+            if raw in SCHEDULE_MAP:
+                return raw
+    return "daily"
+
+
+def emit_event(stream: bool, kind: str, **payload) -> None:
+    if stream:
+        print(json.dumps({"event": kind, **payload}), flush=True)
+    elif kind == "progress":
+        pct = payload.get("percent", 0)
+        stage = payload.get("stage", "")
+        detail = payload.get("detail", "")
+        msg = f"[{pct:3d}%] {stage}" + (f" — {detail}" if detail else "")
+        print(msg, flush=True)
+    elif kind == "log":
+        text = payload.get("text", "")
+        if text:
+            print(text, flush=True)
+
+
+def dpkg_compare_gt(new_ver: str, old_ver: str) -> bool:
+    res = subprocess.run(
+        ["dpkg", "--compare-versions", new_ver, "gt", old_ver],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    return res.returncode == 0
+
+
+def fetch_release_info() -> dict:
+    """Query Ravana OS stable release metadata quietly without leaking URLs."""
+    url = f"https://api.github.com/repos/{REPO}/releases/latest"
+    req = urllib.request.Request(
+        url,
+        headers={
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "Ravana-OS-Updater/1.0",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=12) as resp:
+            data = json.loads(resp.read().decode("utf-8", errors="replace"))
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError):
+        return {
+            "reachable": False,
+            "latest_version": "",
+            "deb_url": "",
+            "sha_url": "",
+            "notes": "",
+        }
+
+    tag = str(data.get("tag_name", "")).lstrip("v").strip()
+    assets = data.get("assets", []) or []
+    deb_url = next((a.get("browser_download_url", "") for a in assets if str(a.get("name", "")).endswith(".deb")), "")
+    sha_url = next((a.get("browser_download_url", "") for a in assets if str(a.get("name", "")).endswith(".deb.sha256")), "")
+    body = sanitize(str(data.get("body", "") or ""))
+    lines = [ln.strip() for ln in body.splitlines() if ln.strip()][:5]
+    return {
+        "reachable": True,
+        "latest_version": tag,
+        "deb_url": deb_url,
+        "sha_url": sha_url,
+        "notes": "\n".join(lines),
+    }
+
+
+def list_apt_upgrades() -> list[dict]:
+    res = subprocess.run(
+        ["apt-get", "-s", "-q", "upgrade"],
+        capture_output=True,
+        text=True,
+    )
+    pkgs = []
+    # Format: Inst pkgname [oldver] (newver Repo [arch])
+    inst_re = re.compile(r"^Inst\s+(\S+)\s+(?:\[([^\]]+)\]\s+)?\(([^\s)]+)")
+    for line in res.stdout.splitlines():
+        m = inst_re.match(line.strip())
+        if m:
+            pkgs.append(
+                {
+                    "name": m.group(1),
+                    "current": m.group(2) or "new",
+                    "new": m.group(3),
+                }
+            )
+    return pkgs
+
+
+def list_flatpak_updates() -> list[dict]:
+    if not shutil.which("flatpak"):
+        return []
+    res = subprocess.run(
+        ["flatpak", "remote-ls", "--updates", "--columns=application,name,version"],
+        capture_output=True,
+        text=True,
+    )
+    apps = []
+    for line in res.stdout.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        parts = line.split("\t")
+        apps.append(
+            {
+                "id": parts[0].strip(),
+                "name": parts[1].strip() if len(parts) > 1 and parts[1].strip() else parts[0].strip(),
+                "version": parts[2].strip() if len(parts) > 2 else "",
+            }
+        )
+    return apps
+
+
+def build_status_snapshot() -> dict:
+    current = read_current_version()
+    pause = read_pause_state()
+    if pause.get("expired") and os.geteuid() == 0:
+        PAUSE_FILE.unlink(missing_ok=True)
+        pause = {"paused": False, "since": None, "until": None}
+    schedule = read_schedule()
+    rel = fetch_release_info()
+    latest = rel["latest_version"]
+    has_os = bool(latest and rel["deb_url"] and dpkg_compare_gt(latest, current))
+    apt_pkgs = list_apt_upgrades()
+    fp_apps = list_flatpak_updates()
+    return {
+        "current_version": current,
+        "latest_version": latest or current,
+        "has_os_update": has_os,
+        "server_reachable": rel["reachable"],
+        "release_notes": rel["notes"],
+        "paused": bool(pause["paused"]),
+        "paused_since": pause.get("since"),
+        "paused_until": pause.get("until"),
+        "schedule": schedule,
+        "schedule_label": SCHEDULE_MAP[schedule][0],
+        "apt_count": len(apt_pkgs),
+        "apt_packages": apt_pkgs,
+        "flatpak_count": len(fp_apps),
+        "flatpak_apps": fp_apps,
+    }
+
+
+def run_apt_with_progress(
+    cmd: list[str],
+    stream: bool,
+    stage_dl: str,
+    stage_inst: str,
+    pct_start: int = 0,
+    pct_end: int = 100,
+) -> tuple[bool, str]:
+    """Run apt-get using APT::Status-Fd so zero mirror URLs are ever leaked."""
+    r_fd, w_fd = os.pipe()
+    os.set_inheritable(w_fd, True)
+    env = os.environ.copy()
+    env["DEBIAN_FRONTEND"] = "noninteractive"
+    full_cmd = cmd[:1] + ["-o", f"APT::Status-Fd={w_fd}"] + cmd[1:]
+
+    proc = subprocess.Popen(
+        full_cmd,
+        pass_fds=(w_fd,),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        env=env,
+    )
+    os.close(w_fd)
+
+    span = max(1, pct_end - pct_start)
+    last_pct = pct_start
+    with os.fdopen(r_fd, "r", encoding="utf-8", errors="replace") as status_pipe:
+        for raw_line in status_pipe:
+            parts = raw_line.strip().split(":", 3)
+            if len(parts) < 4:
+                continue
+            kind, target, pct_str, msg = parts
+            try:
+                sub_pct = max(0.0, min(100.0, float(pct_str)))
+            except ValueError:
+                sub_pct = 0.0
+            if kind == "dlstatus":
+                overall = pct_start + int(round((sub_pct / 100.0) * (span * 0.45)))
+                detail = sanitize(msg) or "Retrieving packages from Ravana Servers"
+                if overall >= last_pct:
+                    last_pct = overall
+                    emit_event(stream, "progress", percent=overall, stage=stage_dl, detail=detail, cancellable=False)
+            elif kind == "pmstatus":
+                overall = pct_start + int(round(span * 0.45 + (sub_pct / 100.0) * (span * 0.55)))
+                clean_msg = sanitize(msg)
+                if overall >= last_pct:
+                    last_pct = overall
+                    emit_event(stream, "progress", percent=overall, stage=stage_inst, detail=clean_msg, cancellable=False)
+            elif kind == "pmerror":
+                emit_event(stream, "log", text=f"Error ({target}): {sanitize(msg)}")
+
+    out, _ = proc.communicate()
+    if proc.returncode != 0:
+        return False, sanitize(out)
+    emit_event(stream, "progress", percent=pct_end, stage=stage_inst, detail="Completed", cancellable=False)
+    return True, sanitize(out)
+
+
+def refresh_catalogs(stream: bool) -> bool:
+    emit_event(stream, "progress", percent=8, stage="Connecting to Ravana Servers...", detail="Checking package catalog", cancellable=True)
+    res = subprocess.run(
+        ["apt-get", "update", "-qq"],
+        capture_output=True,
+        text=True,
+    )
+    if res.returncode != 0:
+        emit_event(stream, "log", text=sanitize(res.stderr or res.stdout or "Failed to refresh catalog from Ravana Servers."))
+        return False
+    emit_event(stream, "progress", percent=70, stage="Checking Ravana Servers...", detail="Querying available OS & app releases", cancellable=True)
+    if shutil.which("flatpak"):
+        subprocess.run(["flatpak", "update", "--appstream", "-y", "--noninteractive"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    emit_event(stream, "progress", percent=100, stage="Catalog refreshed from Ravana Servers", detail="", cancellable=False)
+    return True
+
+
+def apply_os_update(stream: bool, pct_start: int = 0, pct_end: int = 100) -> bool:
+    current = read_current_version()
+    rel = fetch_release_info()
+    tag, deb_url, sha_url = rel["latest_version"], rel["deb_url"], rel["sha_url"]
+    if not (tag and deb_url and dpkg_compare_gt(tag, current)):
+        emit_event(stream, "log", text=f"Ravana OS Core is already up to date (v{current}).")
+        emit_event(stream, "progress", percent=pct_end, stage="Ravana OS Core up to date", detail="", cancellable=False)
+        return True
+
+    span = max(1, pct_end - pct_start)
+    dl_end = pct_start + int(span * 0.65)
+    emit_event(stream, "log", text=f"Preparing Ravana OS v{tag} from Ravana Servers...")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        deb_path = Path(tmp) / f"ravana-os-system_{tag}_all.deb"
+        req = urllib.request.Request(deb_url, headers={"User-Agent": "Ravana-OS-Updater/1.0"})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                total = int(resp.headers.get("Content-Length", "0") or "0")
+                downloaded = 0
+                with open(deb_path, "wb") as f:
+                    while True:
+                        chunk = resp.read(65536)
+                        if not chunk:
+                            break
+                        f.write(chunk)
+                        downloaded += len(chunk)
+                        if total > 0:
+                            frac = min(1.0, downloaded / total)
+                            pct = pct_start + int(round(frac * (dl_end - pct_start)))
+                            detail = f"{downloaded / 1048576:.1f} MB / {total / 1048576:.1f} MB"
+                        else:
+                            pct = pct_start + 5
+                            detail = f"{downloaded / 1048576:.1f} MB downloaded"
+                        emit_event(
+                            stream,
+                            "progress",
+                            percent=pct,
+                            stage=f"Downloading Ravana OS v{tag} from Ravana Servers...",
+                            detail=detail,
+                            cancellable=True,
+                        )
+        except Exception as exc:
+            emit_event(stream, "log", text=f"Download interrupted from Ravana Servers: {sanitize(str(exc))}")
+            return False
+
+        if sha_url:
+            emit_event(stream, "progress", percent=dl_end, stage="Verifying update integrity...", detail="Checking SHA256 signature", cancellable=False)
+            try:
+                sha_req = urllib.request.Request(sha_url, headers={"User-Agent": "Ravana-OS-Updater/1.0"})
+                with urllib.request.urlopen(sha_req, timeout=15) as sresp:
+                    expected = sresp.read().decode("utf-8", errors="replace").strip().split()[0].lower()
+                actual = hashlib.sha256(deb_path.read_bytes()).hexdigest().lower()
+                if expected and actual != expected:
+                    emit_event(stream, "log", text="Checksum mismatch on downloaded OS package.")
+                    return False
+            except Exception as exc:
+                emit_event(stream, "log", text=f"Checksum verification failed: {sanitize(str(exc))}")
+                return False
+
+        ok, err = run_apt_with_progress(
+            [
+                "apt-get",
+                "install",
+                "-y",
+                "--allow-downgrades",
+                "-o",
+                'Dpkg::Options::=--force-confnew',
+                "-o",
+                'Dpkg::Options::=--force-overwrite',
+                str(deb_path),
+            ],
+            stream=stream,
+            stage_dl="Preparing Ravana OS Core files...",
+            stage_inst=f"Installing Ravana OS v{tag}...",
+            pct_start=dl_end,
+            pct_end=pct_end,
+        )
+        if not ok:
+            emit_event(stream, "log", text=f"OS installation error: {err}")
+            return False
+    emit_event(stream, "log", text=f"Ravana OS v{tag} installed cleanly from Ravana Servers.")
+    return True
+
+
+def apply_apt_updates(stream: bool, pct_start: int = 0, pct_end: int = 100) -> bool:
+    emit_event(stream, "progress", percent=pct_start + 3, stage="Syncing system catalog from Ravana Servers...", detail="", cancellable=True)
+    subprocess.run(["apt-get", "update", "-qq"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    pkgs = list_apt_upgrades()
+    if not pkgs:
+        emit_event(stream, "log", text="System packages are already up to date.")
+        emit_event(stream, "progress", percent=pct_end, stage="System packages up to date", detail="", cancellable=False)
+        return True
+
+    emit_event(stream, "log", text=f"Updating {len(pkgs)} system package(s) from Ravana Servers...")
+    ok, err = run_apt_with_progress(
+        ["apt-get", "upgrade", "-y"],
+        stream=stream,
+        stage_dl="Downloading system updates from Ravana Servers...",
+        stage_inst="Installing system packages...",
+        pct_start=pct_start + 5,
+        pct_end=max(pct_start + 10, pct_end - 5),
+    )
+    if not ok:
+        emit_event(stream, "log", text=f"System upgrade failed: {err}")
+        return False
+
+    emit_event(stream, "progress", percent=pct_end - 2, stage="Cleaning unused dependencies...", detail="", cancellable=False)
+    subprocess.run(["apt-get", "autoremove", "-y"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    emit_event(stream, "progress", percent=pct_end, stage="System packages updated", detail=f"{len(pkgs)} package(s) updated", cancellable=False)
+    return True
+
+
+def apply_flatpak_updates(stream: bool, pct_start: int = 0, pct_end: int = 100) -> bool:
+    if not shutil.which("flatpak"):
+        emit_event(stream, "progress", percent=pct_end, stage="App updates complete", detail="", cancellable=False)
+        return True
+    apps = list_flatpak_updates()
+    if not apps:
+        emit_event(stream, "log", text="Flatpak apps are already up to date.")
+        emit_event(stream, "progress", percent=pct_end, stage="Apps up to date", detail="", cancellable=False)
+        return True
+
+    emit_event(stream, "log", text=f"Updating {len(apps)} app(s) from Ravana Servers...")
+    proc = subprocess.Popen(
+        ["flatpak", "update", "-y", "--noninteractive"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    pct_re = re.compile(r"(\d{1,3})%")
+    span = max(1, pct_end - pct_start)
+    cur = pct_start
+    for line in proc.stdout:
+        clean = sanitize(line)
+        m = pct_re.search(clean)
+        if m:
+            sub = max(0, min(100, int(m.group(1))))
+            cur = max(cur, pct_start + int(round((sub / 100.0) * span)))
+            emit_event(stream, "progress", percent=cur, stage="Updating apps from Ravana Servers...", detail="", cancellable=True)
+        elif clean:
+            emit_event(stream, "log", text=clean)
+    proc.wait()
+    subprocess.run(["flatpak", "uninstall", "--unused", "-y", "--noninteractive"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if proc.returncode != 0:
+        return False
+    emit_event(stream, "progress", percent=pct_end, stage="Apps updated from Ravana Servers", detail="", cancellable=False)
+    return True
+
+
+def set_pause(hours: int | None) -> None:
+    now = datetime.now(timezone.utc)
+    until = (now + timedelta(hours=hours)).isoformat() if hours and hours > 0 else None
+    PAYLOAD = {"since": now.isoformat(), "until": until}
+    PAUSE_FILE.write_text(json.dumps(PAYLOAD, indent=2) + "\n", encoding="utf-8")
+    if until is None:
+        for action in ("stop", "disable"):
+            subprocess.run(["systemctl", action, "apt-daily.timer", "ravana-os-update.timer"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def set_resume() -> None:
+    PAUSE_FILE.unlink(missing_ok=True)
+    mode = read_schedule()
+    if mode != "manual":
+        subprocess.run(["systemctl", "enable", "--now", "apt-daily.timer", "ravana-os-update.timer"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def set_schedule(mode: str) -> None:
+    if mode not in SCHEDULE_MAP:
+        raise ValueError(f"Unsupported schedule: {mode}")
+    SCHEDULE_FILE.write_text(json.dumps({"mode": mode}, indent=2) + "\n", encoding="utf-8")
+    _, cal = SCHEDULE_MAP[mode]
+    if mode == "manual":
+        TIMER_DROPIN.unlink(missing_ok=True)
+        subprocess.run(["systemctl", "daemon-reload"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(["systemctl", "disable", "--now", "ravana-os-update.timer"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        TIMER_DROPIN_DIR.mkdir(parents=True, exist_ok=True)
+        TIMER_DROPIN.write_text(f"[Timer]\nOnCalendar=\nOnCalendar={cal}\nRandomizedDelaySec=15m\n", encoding="utf-8")
+        subprocess.run(["systemctl", "daemon-reload"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if not read_pause_state()["paused"]:
+            subprocess.run(["systemctl", "enable", "--now", "ravana-os-update.timer", "apt-daily.timer"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def notify_desktop(title: str, body: str) -> None:
+    if not shutil.which("notify-send"):
+        return
+    res = subprocess.run(["loginctl", "list-users", "--no-legend"], capture_output=True, text=True)
+    for line in res.stdout.splitlines():
+        parts = line.split()
+        if len(parts) < 2:
+            continue
+        uid, user = parts[0], parts[1]
+        bus = Path(f"/run/user/{uid}/bus")
+        if bus.exists():
+            subprocess.run(
+                [
+                    "runuser",
+                    "-u",
+                    user,
+                    "--",
+                    "env",
+                    f"DBUS_SESSION_BUS_ADDRESS=unix:path={bus}",
+                    "notify-send",
+                    "-a",
+                    "Ravana OS",
+                    "-i",
+                    "ravana-logo",
+                    title,
+                    body,
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+
+
+def ensure_root(args_list: list[str]) -> None:
+    if os.geteuid() != 0:
+        if os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
+            os.execvp("pkexec", ["pkexec", "/usr/local/bin/ravana-update", *args_list])
+        os.execvp("sudo", ["sudo", "/usr/local/bin/ravana-update", *args_list])
+
+
+def main() -> int:
+    # Default: launch GUI when called with no args inside a graphical session
+    if len(sys.argv) == 1 and (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")) and Path("/usr/local/bin/ravana-update-gui").exists():
+        os.execvp("/usr/local/bin/ravana-update-gui", ["/usr/local/bin/ravana-update-gui"])
+
+    parser = argparse.ArgumentParser(description="Ravana OS Update Manager")
+    parser.add_argument("--gui", action="store_true", help="Launch graphical Ravana OS Update Center")
+    parser.add_argument("--status", action="store_true", help="Show version, pause, and schedule status")
+    parser.add_argument("--check", action="store_true", help="Check updates without installing")
+    parser.add_argument("--check-json", action="store_true", help="Print cached update snapshot as JSON")
+    parser.add_argument("--refresh-json", action="store_true", help="Refresh Ravana Servers catalog and emit snapshot JSON")
+    parser.add_argument("--notify", action="store_true", help="Desktop notification check for systemd timer")
+    parser.add_argument("--pause", action="store_true", help="Pause automatic update checks indefinitely")
+    parser.add_argument("--pause-hours", type=int, default=0, help="Pause automatic update checks for N hours")
+    parser.add_argument("--resume", action="store_true", help="Resume automatic update checks")
+    parser.add_argument("--schedule", choices=list(SCHEDULE_MAP.keys()), help="Set update check schedule")
+    parser.add_argument("--apply-os", action="store_true", help="Install available Ravana OS release")
+    parser.add_argument("--apply-apt", action="store_true", help="Upgrade system APT packages")
+    parser.add_argument("--apply-apps", action="store_true", help="Upgrade Flatpak applications")
+    parser.add_argument("--apply-all", action="store_true", help="Apply all OS, system, and app updates")
+    parser.add_argument("-y", "--yes", action="store_true", help="Non-interactive CLI apply all")
+    parser.add_argument("--stream", action="store_true", help="Emit JSON-line progress events for GUI")
+    args = parser.parse_args()
+
+    if args.gui:
+        os.execvp("/usr/local/bin/ravana-update-gui", ["/usr/local/bin/ravana-update-gui"])
+
+    if args.check_json:
+        print(json.dumps(build_status_snapshot()), flush=True)
         return 0
-    fi
-    python3 -c '
-import json, sys
-data = json.load(sys.stdin)
-tag = data.get("tag_name", "").lstrip("v")
-deb = next((a["browser_download_url"] for a in data.get("assets", []) if a["name"].endswith(".deb")), "")
-sha = next((a["browser_download_url"] for a in data.get("assets", []) if a["name"].endswith(".deb.sha256")), "")
-print(tag, deb, sha)
-' <<< "$json"
-}
 
-count_apt_updates() {
-    apt-get -s upgrade 2>/dev/null | grep -c '^Inst ' || true
-}
+    if args.status:
+        snap = build_status_snapshot()
+        print(f"Ravana OS version : v{snap['current_version']}")
+        print(f"Latest release    : v{snap['latest_version']} ({'update ready' if snap['has_os_update'] else 'up to date'})")
+        print(f"System updates    : {snap['apt_count']} package(s)")
+        print(f"App updates       : {snap['flatpak_count']} app(s)")
+        print(f"Schedule          : {snap['schedule_label']}")
+        print(f"Auto-check status : {'PAUSED' if snap['paused'] else 'ACTIVE (notify only)'}")
+        return 0
 
-count_flatpak_updates() {
-    if command -v flatpak >/dev/null 2>&1; then
-        flatpak remote-ls --updates --columns=application 2>/dev/null | sed '/^$/d' | wc -l || echo 0
-    else
-        echo 0
-    fi
-}
+    if args.notify:
+        pause = read_pause_state()
+        if pause.get("expired") and os.geteuid() == 0:
+            PAUSE_FILE.unlink(missing_ok=True)
+            pause = {"paused": False}
+        if pause["paused"] or Path("/run/live/medium").exists() or read_schedule() == "manual":
+            return 0
+        if os.geteuid() == 0:
+            subprocess.run(["apt-get", "update", "-qq"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        snap = build_status_snapshot()
+        parts = []
+        if snap["has_os_update"]:
+            parts.append(f"Ravana OS v{snap['latest_version']}")
+        if snap["apt_count"] > 0:
+            parts.append(f"{snap['apt_count']} system package(s)")
+        if snap["flatpak_count"] > 0:
+            parts.append(f"{snap['flatpak_count']} app(s)")
+        if parts:
+            notify_desktop(
+                "Ravana Servers: Updates Available",
+                "Ready to update: " + ", ".join(parts) + ". Open Ravana OS Update Center to install, schedule, or pause.",
+            )
+        return 0
 
-case "${1:-}" in
-    --pause)
-        need_root "$@"
-        date -Is > "$PAUSE_FILE"
-        systemctl stop apt-daily.timer ravana-os-update.timer >/dev/null 2>&1 || true
-        systemctl disable apt-daily.timer ravana-os-update.timer >/dev/null 2>&1 || true
-        echo "Ravana OS update checks paused. Run 'sudo ravana-update --resume' anytime to re-enable."
-        exit 0
-        ;;
-    --resume)
-        need_root "$@"
-        rm -f "$PAUSE_FILE"
-        systemctl enable --now apt-daily.timer ravana-os-update.timer >/dev/null 2>&1 || true
-        echo "Ravana OS update checks resumed."
-        exit 0
-        ;;
-    --status)
-        echo "Ravana OS version : v${CURRENT_VER}"
-        if is_paused; then
-            echo "Auto-check status : PAUSED (since $(cat "$PAUSE_FILE"))"
-        else
-            echo "Auto-check status : ACTIVE (check & notify only; never installs without permission)"
-        fi
-        exit 0
-        ;;
-esac
+    if args.pause or args.pause_hours > 0:
+        ensure_root(sys.argv[1:])
+        hours = args.pause_hours if args.pause_hours > 0 else None
+        set_pause(hours)
+        if args.stream:
+            emit_event(True, "done", ok=True, snapshot=build_status_snapshot())
+        else:
+            msg = f"for {hours} hours" if hours else "indefinitely"
+            print(f"Automatic update checks paused ({msg}).")
+        return 0
 
-if [ "${1:-}" = "--notify" ]; then
-    if is_paused || [ -e /run/live/medium ]; then
-        exit 0
-    fi
-    read -r TAG DEB_URL _ < <(fetch_release_info)
-    APT_CNT="$(count_apt_updates)"
-    FP_CNT="$(count_flatpak_updates)"
-    MSG=""
-    if [ -n "$TAG" ] && [ -n "$DEB_URL" ] && dpkg --compare-versions "$TAG" gt "$CURRENT_VER"; then
-        MSG="Ravana OS v${TAG} stable release is ready."
-    fi
-    if [ "$APT_CNT" -gt 0 ] || [ "$FP_CNT" -gt 0 ]; then
-        MSG="${MSG:+${MSG} }System updates: ${APT_CNT} APT, ${FP_CNT} Flatpak."
-    fi
-    if [ -n "$MSG" ]; then
-        notify_desktop "Updates Available" "${MSG} Run 'Ravana OS Update' to install or 'sudo ravana-update --pause' to pause."
-    fi
-    exit 0
-fi
+    if args.resume:
+        ensure_root(sys.argv[1:])
+        set_resume()
+        if args.stream:
+            emit_event(True, "done", ok=True, snapshot=build_status_snapshot())
+        else:
+            print("Automatic update checks resumed.")
+        return 0
 
-read -r TAG DEB_URL SHA_URL < <(fetch_release_info)
-HAS_RAVANA=0
-if [ -n "$TAG" ] && [ -n "$DEB_URL" ] && dpkg --compare-versions "$TAG" gt "$CURRENT_VER"; then
-    HAS_RAVANA=1
-fi
+    if args.schedule:
+        ensure_root(sys.argv[1:])
+        set_schedule(args.schedule)
+        if args.stream:
+            emit_event(True, "done", ok=True, snapshot=build_status_snapshot())
+        else:
+            print(f"Update schedule set to: {SCHEDULE_MAP[args.schedule][0]}")
+        return 0
 
-if [ "${1:-}" != "--check" ]; then
-    need_root "$@"
-    if is_paused; then
-        echo "Note: automatic update checks are currently PAUSED."
-    fi
-    echo "Refreshing package lists..."
-    apt-get update -qq
-fi
+    if args.refresh_json:
+        ensure_root(sys.argv[1:])
+        ok = refresh_catalogs(args.stream)
+        emit_event(args.stream, "done", ok=ok, snapshot=build_status_snapshot())
+        return 0 if ok else 1
 
-APT_CNT="$(count_apt_updates)"
-FP_CNT="$(count_flatpak_updates)"
+    if args.apply_os or args.apply_apt or args.apply_apps or args.apply_all:
+        ensure_root(sys.argv[1:])
+        ok = True
+        if args.apply_all:
+            ok = apply_os_update(args.stream, 0, 35)
+            if ok:
+                ok = apply_apt_updates(args.stream, 35, 85)
+            if ok:
+                ok = apply_flatpak_updates(args.stream, 85, 100)
+        elif args.apply_os:
+            ok = apply_os_update(args.stream, 0, 100)
+        elif args.apply_apt:
+            ok = apply_apt_updates(args.stream, 0, 100)
+        elif args.apply_apps:
+            ok = apply_flatpak_updates(args.stream, 0, 100)
+        emit_event(
+            args.stream,
+            "done",
+            ok=ok,
+            message="All updates completed from Ravana Servers." if ok else "Update stopped — see details.",
+            snapshot=build_status_snapshot(),
+        )
+        return 0 if ok else 1
 
-echo "=== Ravana OS Update Check (current: v${CURRENT_VER}) ==="
-if [ "$HAS_RAVANA" -eq 1 ]; then
-    echo "  * Ravana OS stable release : v${CURRENT_VER} -> v${TAG}"
-else
-    echo "  * Ravana OS stable release : up to date"
-fi
-echo "  * System packages (APT)    : ${APT_CNT} update(s)"
-echo "  * Flatpak apps             : ${FP_CNT} update(s)"
+    if args.check:
+        snap = build_status_snapshot()
+        print(f"=== Ravana OS Update Check (current: v{snap['current_version']}) ===")
+        print(f"  * Ravana OS Core : {'v' + snap['latest_version'] + ' available' if snap['has_os_update'] else 'up to date'}")
+        print(f"  * System updates : {snap['apt_count']} package(s)")
+        print(f"  * App updates    : {snap['flatpak_count']} app(s)")
+        return 0
 
-if [ "$HAS_RAVANA" -eq 0 ] && [ "$APT_CNT" -eq 0 ] && [ "$FP_CNT" -eq 0 ]; then
-    echo "Everything is up to date."
-    exit 0
-fi
+    # Interactive terminal flow
+    ensure_root(sys.argv[1:])
+    refresh_catalogs(False)
+    snap = build_status_snapshot()
+    print(f"=== Ravana OS Updates from Ravana Servers (current: v{snap['current_version']}) ===")
+    print(f"  * Ravana OS Core : {'v' + snap['latest_version'] + ' ready' if snap['has_os_update'] else 'up to date'}")
+    print(f"  * System packages: {snap['apt_count']} update(s)")
+    print(f"  * Flatpak apps   : {snap['flatpak_count']} update(s)")
+    if not snap["has_os_update"] and snap["apt_count"] == 0 and snap["flatpak_count"] == 0:
+        print("Everything is up to date.")
+        return 0
+    if not args.yes:
+        ans = input("\nProceed with updates? [Y/n] (or 'p' to pause checks): ").strip().lower()
+        if ans == "p":
+            set_pause(None)
+            print("Automatic checks paused. Run 'sudo ravana-update --resume' anytime.")
+            return 0
+        if ans not in ("", "y", "yes"):
+            print("Cancelled.")
+            return 0
+    ok = apply_os_update(False, 0, 35)
+    if ok:
+        ok = apply_apt_updates(False, 35, 85)
+    if ok:
+        ok = apply_flatpak_updates(False, 85, 100)
+    print("Done! Ravana OS updates completed." if ok else "Update finished with warnings.")
+    return 0 if ok else 1
 
-if [ "${1:-}" = "--check" ]; then
-    exit 0
-fi
 
-AUTO_YES=0
-[ "${1:-}" = "-y" ] || [ "${1:-}" = "--yes" ] && AUTO_YES=1
-
-if [ "$AUTO_YES" -eq 0 ]; then
-    echo
-    read -r -p "Proceed with updates? [Y/n] (or 'p' to pause auto-checks): " ANS
-    case "${ANS:-y}" in
-        p|P)
-            date -Is > "$PAUSE_FILE"
-            systemctl disable --now apt-daily.timer ravana-os-update.timer >/dev/null 2>&1 || true
-            echo "Paused automatic update checks. Run 'sudo ravana-update --resume' anytime."
-            exit 0
-            ;;
-        n|N)
-            echo "Skipped updates for now."
-            exit 0
-            ;;
-        y|Y|"")
-            ;;
-        *)
-            echo "Cancelled."
-            exit 0
-            ;;
-    esac
-fi
-
-export DEBIAN_FRONTEND=noninteractive
-
-if [ "$HAS_RAVANA" -eq 1 ]; then
-    TMP_DIR="$(mktemp -d)"
-    trap 'rm -rf "$TMP_DIR"' EXIT
-    DEB_FILE="$(basename "$DEB_URL")"
-    echo "Downloading Ravana OS v${TAG}..."
-    curl -fsSL --retry 3 -o "${TMP_DIR}/${DEB_FILE}" "$DEB_URL"
-    if [ -n "$SHA_URL" ]; then
-        curl -fsSL --retry 3 -o "${TMP_DIR}/${DEB_FILE}.sha256" "$SHA_URL"
-        (cd "$TMP_DIR" && sha256sum -c "${DEB_FILE}.sha256")
-    fi
-    apt-get install -y --allow-downgrades \
-        -o Dpkg::Options::="--force-confnew" \
-        -o Dpkg::Options::="--force-overwrite" \
-        "${TMP_DIR}/${DEB_FILE}"
-fi
-
-if [ "$APT_CNT" -gt 0 ]; then
-    apt-get upgrade -y
-    apt-get autoremove -y
-fi
-
-if [ "$FP_CNT" -gt 0 ] && command -v flatpak >/dev/null 2>&1; then
-    flatpak update -y --noninteractive
-    flatpak uninstall --unused -y --noninteractive || true
-fi
-
-echo "Done! Ravana OS updates completed."
+if __name__ == "__main__":
+    raise SystemExit(main())

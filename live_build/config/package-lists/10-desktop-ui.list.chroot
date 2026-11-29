@@ -27,10 +27,13 @@ xdg-desktop-portal-kde
 xdg-desktop-portal-gtk
 konsole
 dolphin
+pcmanfm-qt
+fsearch
 kate
 ark
 kde-spectacle
 gwenview
+python3-pyqt6
 pipewire-audio
 wireplumber
 papirus-icon-theme

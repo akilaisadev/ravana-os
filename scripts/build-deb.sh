@@ -21,7 +21,7 @@ for f in etc/default/zramswap etc/default/earlyoom; do
 done
 
 printf '%s\n' "$VERSION" > "$STAGE/etc/ravana-version"
-chmod +x "$STAGE/usr/local/bin/ravana-update" "$STAGE/etc/profile.d/"*.sh
+chmod +x "$STAGE/usr/local/bin/ravana-update" "$STAGE/usr/local/bin/ravana-update-gui" "$STAGE/etc/profile.d/"*.sh
 
 # Build Depends list from desktop UI + dev/perf package lists (excludes live-only packages)
 DEPS="$(grep -hvE '^\s*(#|$)' \

@@ -10,7 +10,7 @@ fixed=JetBrains Mono,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
 Theme=Papirus-Dark
 
 [KDE]
-AnimationDurationFactor=0.7
+AnimationDurationFactor=0.55
 LookAndFeelPackage=org.ravana.desktop
 SingleClick=false
 widgetStyle=Breeze

@@ -1,8 +1,11 @@
 [Desktop Entry]
 Type=Application
 Name=Ravana OS Update
-Comment=Check, apply, or pause Ravana OS and system updates
-Exec=/usr/local/bin/ravana-update
+GenericName=Software & System Updater
+Comment=Check, schedule, pause, or install updates from Ravana Servers
+Exec=/usr/local/bin/ravana-update-gui
 Icon=ravana-logo
-Terminal=true
+Terminal=false
+StartupNotify=true
+StartupWMClass=ravana-update-gui
 Categories=System;Settings;
