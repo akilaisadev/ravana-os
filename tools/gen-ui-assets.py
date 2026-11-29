@@ -915,8 +915,11 @@ def _svg_path_from_cairo(fn):
     rs = cairo.RecordingSurface(cairo.CONTENT_COLOR_ALPHA, None)
     c = cairo.Context(rs)
     fn(c)
+    raw = list(c.copy_path())
+    while raw and raw[-1][0] == cairo.PATH_MOVE_TO:
+        raw.pop()
     parts = []
-    for kind, pts in c.copy_path():
+    for kind, pts in raw:
         if kind == cairo.PATH_MOVE_TO:
             parts.append("M%.3f %.3f" % pts)
         elif kind == cairo.PATH_LINE_TO:
@@ -971,7 +974,7 @@ def _img_tag(im, x, y, w, h):
 
 def frame_svg(R, margins, alpha, shadow=True, shadow_size=22, shadow_dy=5,
               shadow_opacity=0.55, hairline=True, center=16):
-    s_ = 0.6
+    s_ = 0.5
     p = min((1 + s_) * R, 1e9)
     B = int(math.ceil(p))
     C = center
@@ -994,33 +997,29 @@ def frame_svg(R, margins, alpha, shadow=True, shadow_size=22, shadow_dy=5,
     inner = {"topleft": (B, B), "topright": (B + C, B), "bottomright": (B + C, B + C),
              "bottomleft": (B, B + C)}
 
-    # Each corner piece is the exact smooth curve closed against its cell, so
-    # no clipping is needed and the curve is mathematically identical everywhere.
+    def corner_subpath(c, name, inset=0.0, y_off=0.0):
+        Cc0, u, v = rect_corners(0, y_off, F, F)[order[name]]
+        Cc, _, _ = rect_corners(inset, y_off + inset, F - 2 * inset, F - 2 * inset)[order[name]]
+        ix, iy = inner[name]
+        c.move_to(ix, y_off + iy)
+        if inset > 0:
+            # Touch exact outer cell boundary edges so bounding box stays BxB (KDE Breeze trick)
+            c.line_to(Cc0[0] - B * u[0], Cc0[1] - B * u[1])
+        c.line_to(Cc[0] - (B - inset) * u[0], Cc[1] - (B - inset) * u[1])
+        _corner(c, Cc, u, v, max(1.0, R - inset), s_, F / 2 - inset, move=False)
+        c.line_to(Cc[0] + (B - inset) * v[0], Cc[1] + (B - inset) * v[1])
+        if inset > 0:
+            c.line_to(Cc0[0] + B * v[0], Cc0[1] + B * v[1])
+        c.close_path()
+
     def corner_fill(name):
-        def fn(c):
-            Cc, u, v = rect_corners(0, 0, F, F)[order[name]]
-            c.move_to(*inner[name])
-            c.line_to(Cc[0] - B * u[0], Cc[1] - B * u[1])
-            _corner(c, Cc, u, v, R, s_, F / 2, move=False)
-            c.line_to(Cc[0] + B * v[0], Cc[1] + B * v[1])
-            c.close_path()
-        return _svg_path_from_cairo(fn)
+        return _svg_path_from_cairo(lambda c: corner_subpath(c, name, 0.0, 0.0))
 
     def corner_band(name):
-        """1px band hugging the curve, as a filled even-odd region (no stroke,
-        so the element's bounding box is exactly its cell)."""
-        def closed(c, inset):
-            Cc, u, v = rect_corners(inset, inset, F - 2 * inset, F - 2 * inset)[order[name]]
-            c.move_to(*inner[name])
-            # incoming boundary point, offset inward by `inset` along v
-            c.line_to(Cc[0] - (B - inset) * u[0], Cc[1] - (B - inset) * u[1])
-            _corner(c, Cc, u, v, R - inset, s_, F / 2 - inset, move=False)
-            c.line_to(Cc[0] + (B - inset) * v[0], Cc[1] + (B - inset) * v[1])
-            c.close_path()
-
+        """1px band hugging the curve, as a filled even-odd region."""
         def fn(c):
-            closed(c, 0.0)
-            closed(c, 1.0)
+            corner_subpath(c, name, 0.0, 0.0)
+            corner_subpath(c, name, 1.0, 0.0)
         return _svg_path_from_cairo(fn)
 
     edge_band = {"top": (B, 0, C, 1), "bottom": (B, F - 1, C, 1),
@@ -1029,7 +1028,6 @@ def frame_svg(R, margins, alpha, shadow=True, shadow_size=22, shadow_dy=5,
     for name, (x, y, w, h) in cells.items():
         g = [f'<g id="{name}">']
         if name in order:
-            g.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="#000" fill-opacity="0"/>')
             g.append(f'<path d="{corner_fill(name)}" {fill_attr}/>')
             if hairline:
                 g.append(f'<path d="{corner_band(name)}" fill="url(#hl)" fill-rule="evenodd"/>')
@@ -1053,27 +1051,14 @@ def frame_svg(R, margins, alpha, shadow=True, shadow_size=22, shadow_dy=5,
         f'<rect id="hint-right-margin" x="{ox}" y="30" width="{r}" height="4" fill="none"/>',
     ]
 
-    # Blur / window-region mask matching the exact squircle corners
+    # Bare 1px-inset mask-* elements (Breeze spec: exact BxB cell bounds, inset curve)
     my = F + 30
     for name, (x, y, w, h) in cells.items():
-        mg = [f'<g id="mask-{name}">']
         if name in order:
-            mg.append(f'<rect x="{x}" y="{my + y}" width="{w}" height="{h}" fill="#000" fill-opacity="0"/>')
-            def mask_corner(n=name):
-                def fn(c):
-                    Cc, u, v = rect_corners(0, 0, F, F)[order[n]]
-                    c.move_to(*inner[n])
-                    c.line_to(Cc[0] - B * u[0], Cc[1] - B * u[1])
-                    _corner(c, Cc, u, v, R, s_, F / 2, move=False)
-                    c.line_to(Cc[0] + B * v[0], Cc[1] + B * v[1])
-                    c.close_path()
-                return _svg_path_from_cairo(fn)
-            # Shift path down by my via transform so mask aligns at y + my cleanly
-            mg.append(f'<path transform="translate(0,{my})" d="{mask_corner()}" fill="#000" fill-opacity="1"/>')
+            d = _svg_path_from_cairo(lambda c, n=name: corner_subpath(c, n, 1.0, my))
+            els.append(f'<path id="mask-{name}" d="{d}" fill="#000"/>')
         else:
-            mg.append(f'<rect x="{x}" y="{my + y}" width="{w}" height="{h}" fill="#000" fill-opacity="1"/>')
-        mg.append('</g>')
-        els.append("".join(mg))
+            els.append(f'<rect id="mask-{name}" x="{x}" y="{my + y}" width="{w}" height="{h}" fill="#000"/>')
 
     if shadow:
         S, dy = shadow_size, shadow_dy
@@ -1089,6 +1074,7 @@ def frame_svg(R, margins, alpha, shadow=True, shadow_size=22, shadow_dy=5,
             "shadow-bottom": (S + B, S + B + C, C, S + B),
             "shadow-bottomright": (S + B + C, S + B + C, S + B, S + B),
         }
+        els.append(f'<rect id="shadow-center" x="{S + B}" y="{oy + S + B}" width="{C}" height="{C}" fill="#000" fill-opacity="0.001"/>')
         for name, (x, y, w, h) in sh.items():
             crop = im.crop((x * sc, y * sc, (x + w) * sc, (y + h) * sc))
             els.append(f'<g id="{name}">{_img_tag(crop, x, oy + y, w, h)}</g>')
@@ -1098,15 +1084,15 @@ def frame_svg(R, margins, alpha, shadow=True, shadow_size=22, shadow_dy=5,
             f'<rect id="shadow-hint-bottom-margin" x="{hx + 4}" y="{oy}" width="2" height="{S}" fill="none"/>',
             f'<rect id="shadow-hint-left-margin" x="{hx}" y="{oy + 40}" width="{S}" height="2" fill="none"/>',
             f'<rect id="shadow-hint-right-margin" x="{hx}" y="{oy + 44}" width="{S}" height="2" fill="none"/>',
-            f'<rect id="shadow-hint-top-inset" x="{hx + 8}" y="{oy}" width="2" height="{B}" fill="none"/>',
-            f'<rect id="shadow-hint-bottom-inset" x="{hx + 12}" y="{oy}" width="2" height="{B}" fill="none"/>',
-            f'<rect id="shadow-hint-left-inset" x="{hx}" y="{oy + 48}" width="{B}" height="2" fill="none"/>',
-            f'<rect id="shadow-hint-right-inset" x="{hx}" y="{oy + 52}" width="{B}" height="2" fill="none"/>',
+            f'<rect id="shadow-hint-top-inset" x="{hx + 8}" y="{oy}" width="2" height="{S}" fill="none"/>',
+            f'<rect id="shadow-hint-bottom-inset" x="{hx + 12}" y="{oy}" width="2" height="{S}" fill="none"/>',
+            f'<rect id="shadow-hint-left-inset" x="{hx}" y="{oy + 48}" width="{S}" height="2" fill="none"/>',
+            f'<rect id="shadow-hint-right-inset" x="{hx}" y="{oy + 52}" width="{S}" height="2" fill="none"/>',
         ]
         total_h = oy + full + 10
         total_w = max(hx + S + 10, ox + 40)
     else:
-        total_h, total_w = F + 10, ox + 40
+        total_h, total_w = my + F + 10, ox + 40
 
     return ('<?xml version="1.0" encoding="UTF-8"?>\n'
             f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
@@ -1189,13 +1175,13 @@ def gen_desktoptheme():
     if os.path.isdir(root):
         shutil.rmtree(root)
     specs = {
-        # file: (radius, margins t,b,l,r, shadow params)
-        "widgets/panel-background.svgz": dict(R=12, margins=(4, 4, 7, 7), shadow_size=18, shadow_dy=4,
-                                              shadow_opacity=0.45),
-        "dialogs/background.svgz": dict(R=16, margins=(10, 10, 10, 10), shadow_size=26, shadow_dy=8,
-                                        shadow_opacity=0.55),
-        "widgets/tooltip.svgz": dict(R=10, margins=(6, 6, 8, 8), shadow_size=14, shadow_dy=3,
-                                     shadow_opacity=0.40),
+        # file: (radius, margins t,b,l,r, shadow params). Note 2*ceil(1.5*R) <= 24 < 32px top bar height.
+        "widgets/panel-background.svgz": dict(R=8, margins=(4, 4, 7, 7), shadow_size=8, shadow_dy=2,
+                                              shadow_opacity=0.38),
+        "dialogs/background.svgz": dict(R=14, margins=(10, 10, 10, 10), shadow_size=22, shadow_dy=6,
+                                        shadow_opacity=0.50),
+        "widgets/tooltip.svgz": dict(R=8, margins=(6, 6, 8, 8), shadow_size=10, shadow_dy=2,
+                                     shadow_opacity=0.35),
     }
     variants = {"": 0.84, "translucent/": 0.60, "opaque/": 1.0, "solid/": 1.0}
     for prefix, alpha in variants.items():
