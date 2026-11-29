@@ -41,13 +41,11 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
           df -h
 
-      - name: Install tools and enable virtual GPU (vgem)
+      - name: Install tools
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends \
-            squashfs-tools p7zip-full rclone python3-pil "linux-modules-extra-$(uname -r)" || true
-          sudo modprobe vgem || true
-          ls -la /dev/dri || true
+            squashfs-tools p7zip-full rclone python3-pil || true
 
       - name: Fetch latest ravana-os.iso
         env:
@@ -91,23 +89,22 @@ jobs:
           fi
 
           mkdir -p shots previews
-          sudo cp .github/screenshot/capture.py rootfs/capture.py
           sudo cp .github/screenshot/run.sh rootfs/run.sh
           sudo chmod +x rootfs/run.sh
 
           cleanup() {
-            for m in rootfs/dev/dri rootfs/dev/pts rootfs/dev rootfs/sys rootfs/proc rootfs/shots; do
+            for m in rootfs/dev/shm rootfs/dev/pts rootfs/dev rootfs/sys rootfs/proc rootfs/shots; do
               sudo umount -lf "$m" 2>/dev/null || true
             done
           }
           trap cleanup EXIT
 
-          sudo mkdir -p rootfs/shots rootfs/dev/dri rootfs/dev/pts rootfs/proc rootfs/sys
+          sudo mkdir -p rootfs/shots rootfs/dev/pts rootfs/dev/shm rootfs/proc rootfs/sys
           sudo mount --bind /proc rootfs/proc
           sudo mount --bind /sys rootfs/sys
           sudo mount --bind /dev rootfs/dev
           sudo mount --bind /dev/pts rootfs/dev/pts
-          [ -d /dev/dri ] && sudo mount --bind /dev/dri rootfs/dev/dri || true
+          sudo mount -t tmpfs tmpfs rootfs/dev/shm
           sudo mount --bind "$PWD/shots" rootfs/shots
           sudo cp /etc/resolv.conf rootfs/etc/resolv.conf 2>/dev/null || true
 
@@ -116,10 +113,12 @@ jobs:
           cat shots/steps.log || true
           tail -n 30 shots/kwin.log || true
 
-          python3 - <<'PY'
+          /usr/bin/python3 - <<'PY'
           import glob, os
           from PIL import Image
-          for p in sorted(glob.glob("shots/*.png")):
+          pngs = sorted(glob.glob("shots/*.png"))
+          assert pngs, "No UI preview PNGs were captured"
+          for p in pngs:
               out = os.path.join("previews", os.path.basename(p)[:-4] + ".jpg")
               Image.open(p).convert("RGB").resize((1280, 720), Image.LANCZOS).save(out, quality=85)
               print("Preview:", out)

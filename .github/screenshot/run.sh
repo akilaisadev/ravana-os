@@ -1,21 +1,20 @@
 #!/usr/bin/env bash
 # Runs inside the extracted Debian 13 (Trixie) Ravana OS rootfs to boot headless
-# KWin Wayland + Plasma 6 and capture UI preview screenshots into /shots.
+# Xvfb + KWin X11 + Plasma 6 (llvmpipe GLX) and capture UI preview PNGs into /shots.
 set -uo pipefail
 
 OUT=/shots
 mkdir -p "$OUT"
 chmod 777 "$OUT"
-chmod 666 /dev/dri/* 2>/dev/null || true
 
-# Ensure user exists and runtime dir is ready
+# Ensure user exists with /etc/skel defaults
 id ravana >/dev/null 2>&1 || useradd -m -s /bin/bash -k /etc/skel ravana
 cp -a /etc/skel/. /home/ravana/ 2>/dev/null || true
 install -d -m 700 -o ravana -g ravana /tmp/xdg-ravana
 
-if ! python3 -c "import dbus" >/dev/null 2>&1; then
+if ! command -v Xvfb >/dev/null 2>&1 || ! command -v import >/dev/null 2>&1; then
     DEBIAN_FRONTEND=noninteractive apt-get update -qq
-    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends python3-dbus >/dev/null
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends xvfb imagemagick x11-utils >/dev/null
 fi
 
 cat > /home/ravana/session.sh <<'SESSION'
@@ -24,14 +23,18 @@ OUT=/shots
 log() { echo "[$(date +%T)] $*" >> "$OUT/steps.log"; }
 shot() {
     local name="$1"
-    local wait_s="${2:-3}"
+    local wait_s="${2:-4}"
     sleep "$wait_s"
     log "capturing $name"
-    python3 /capture.py "$OUT/${name}.png" >> "$OUT/steps.log" 2>&1 \
+    import -display "$DISPLAY" -window root "$OUT/${name}.png" >> "$OUT/steps.log" 2>&1 \
         && log "ok $name" || log "FAILED $name"
 }
 
-log "session started"
+log "session started on $DISPLAY"
+kwin_x11 --replace >"$OUT/kwin.log" 2>&1 &
+KPID=$!
+sleep 3
+
 for d in /usr/libexec/kactivitymanagerd /usr/lib/x86_64-linux-gnu/libexec/kactivitymanagerd; do
     [ -x "$d" ] && { "$d" >/dev/null 2>&1 & break; }
 done
@@ -49,7 +52,7 @@ sleep 6
 
 shot 01-desktop 2
 
-# Open Kickoff app menu via widget activation
+# Open Kickoff app menu
 KICK_ID=$(dbus-send --session --print-reply --dest=org.kde.plasmashell /PlasmaShell \
     org.kde.PlasmaShell.evaluateScript string:'
 var ps = panels();
@@ -66,7 +69,7 @@ if [ -n "$KICK_ID" ]; then
     sleep 1
 fi
 
-# Ravana OS Update Center GUI
+# Ravana OS Update Center GUI (PyQt6)
 if [ -x /usr/local/bin/ravana-update-gui ]; then
     /usr/local/bin/ravana-update-gui >"$OUT/update-gui.log" 2>&1 &
     UPID=$!
@@ -110,40 +113,23 @@ if command -v konsole >/dev/null 2>&1; then
     kill "$KTPID" 2>/dev/null || true
 fi
 
+kill "$KPID" 2>/dev/null || true
 log "done"
 SESSION
 chmod +x /home/ravana/session.sh
 chown -R ravana:ravana /home/ravana
 
-cat > /home/ravana/wrapper.sh <<'WRAP'
-#!/usr/bin/env bash
-OUT=/shots
-kwin_wayland --virtual --no-lockscreen --width 1920 --height 1080 --socket wayland-ravana >"$OUT/kwin.log" 2>&1 &
-KPID=$!
-export WAYLAND_DISPLAY=wayland-ravana
-for _ in $(seq 1 20); do
-    [ -S "/tmp/xdg-ravana/wayland-ravana" ] && break
-    sleep 1
-done
-/home/ravana/session.sh &
-SPID=$!
-for i in $(seq 1 240); do
-    kill -0 "$KPID" 2>/dev/null || { echo "[kwin exited after ${i}s]" >> "$OUT/steps.log"; break; }
-    kill -0 "$SPID" 2>/dev/null || { echo "[session finished in ${i}s]" >> "$OUT/steps.log"; break; }
-    sleep 1
-done
-kill "$SPID" "$KPID" 2>/dev/null || true
-WRAP
-chmod +x /home/ravana/wrapper.sh
-chown ravana:ravana /home/ravana/wrapper.sh
+Xvfb :99 -screen 0 1920x1080x24 +extension GLX +render -noreset >"$OUT/xvfb.log" 2>&1 &
+XPID=$!
+sleep 2
 
 timeout 300 runuser -u ravana -- env -i \
     HOME=/home/ravana USER=ravana LOGNAME=ravana \
     PATH=/usr/local/bin:/usr/bin:/bin \
-    XDG_RUNTIME_DIR=/tmp/xdg-ravana \
-    XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=KDE KDE_FULL_SESSION=true KDE_SESSION_VERSION=6 \
-    QT_QPA_PLATFORM=wayland LANG=en_US.UTF-8 \
-    KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 \
-    dbus-run-session -- /home/ravana/wrapper.sh >"$OUT/session.log" 2>&1 || true
+    DISPLAY=:99 XDG_RUNTIME_DIR=/tmp/xdg-ravana \
+    XDG_SESSION_TYPE=x11 XDG_CURRENT_DESKTOP=KDE KDE_FULL_SESSION=true KDE_SESSION_VERSION=6 \
+    QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 LANG=en_US.UTF-8 \
+    dbus-run-session -- /home/ravana/session.sh >"$OUT/session.log" 2>&1 || true
 
+kill "$XPID" 2>/dev/null || true
 ls -lh "$OUT"
