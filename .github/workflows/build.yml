@@ -18,15 +18,23 @@ jobs:
       - name: Check shell scripts, JSON, YAML, and live-build layout
         run: |
           set -euo pipefail
-          for f in live_build/*.sh live_build/config/hooks/live/*.hook.chroot scripts/*.sh system_files/etc/profile.d/*.sh system_files/usr/local/bin/*; do
+          for f in live_build/*.sh live_build/config/hooks/live/*.hook.chroot live_build/config/hooks/live/*.hook.binary scripts/*.sh system_files/etc/profile.d/*.sh system_files/usr/local/bin/*; do
+            [ -f "$f" ] || continue
             echo "Checking $f"
-            bash -n "$f"
+            if head -n 1 "$f" | grep -q python; then
+              PYTHONDONTWRITEBYTECODE=1 python3 -c "import ast, pathlib; ast.parse(pathlib.Path('$f').read_text())"
+            else
+              bash -n "$f"
+            fi
           done
           python3 - <<'PY'
-          import json, pathlib, yaml
+          import json, pathlib, xml.etree.ElementTree as ET, yaml
           for p in pathlib.Path('.').rglob('*.json'):
               json.loads(p.read_text())
               print('JSON OK:', p)
+          for p in pathlib.Path('system_files').rglob('*.policy'):
+              ET.parse(p)
+              print('XML OK:', p)
           for p in pathlib.Path('.github/workflows').glob('*.yml'):
               yaml.safe_load(p.read_text())
               print('YAML OK:', p)
