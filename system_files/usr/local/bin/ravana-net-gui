@@ -1,0 +1,451 @@
+#!/usr/bin/env python3
+"""Ravana OS Network Optimizer & Gaming Ping Booster GUI."""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+from PyQt6.QtCore import QProcess, Qt, QTimer
+from PyQt6.QtGui import QIcon, QPixmap
+from PyQt6.QtWidgets import (
+    QApplication,
+    QComboBox,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QMainWindow,
+    QPushButton,
+    QScrollArea,
+    QVBoxLayout,
+    QWidget,
+)
+
+BACKEND = "/usr/local/bin/ravana-net"
+LOGO_PATH = "/usr/share/icons/hicolor/128x128/apps/ravana-logo.png"
+OS_ICON_PATH = "/usr/share/icons/hicolor/256x256/apps/ravana-os.png"
+
+STYLESHEET = """
+QMainWindow, QWidget#Root {
+    background-color: #0B0C10;
+    color: #F5F5F7;
+    font-family: "Inter", "Noto Sans", sans-serif;
+    font-size: 13px;
+}
+QScrollArea {
+    border: none;
+    background: transparent;
+}
+QScrollBar:vertical {
+    background: transparent;
+    width: 6px;
+    margin: 2px 0;
+}
+QScrollBar::handle:vertical {
+    background: #2C2F40;
+    border-radius: 3px;
+    min-height: 24px;
+}
+QScrollBar::handle:vertical:hover {
+    background: #E8274B;
+}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+    height: 0px;
+}
+QFrame#GlassCard {
+    background-color: #13141B;
+    border: 1px solid #232533;
+    border-top-color: #2E3142;
+    border-radius: 14px;
+}
+QFrame#HeroCard {
+    background-color: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #1B131B, stop:1 #12141C);
+    border: 1px solid #381F2C;
+    border-top-color: #4D273A;
+    border-radius: 16px;
+}
+QFrame#MetricPill {
+    background-color: #0E0F15;
+    border: 1px solid #222432;
+    border-radius: 11px;
+}
+QLabel#Muted {
+    color: #9CA3AF;
+    font-size: 12px;
+}
+QLabel#MetricVal {
+    color: #FFFFFF;
+    font-size: 18px;
+    font-weight: 700;
+}
+QLabel#SectionTitle {
+    font-size: 15px;
+    font-weight: 600;
+    color: #F5F5F7;
+}
+QLabel#HeroTitle {
+    font-size: 20px;
+    font-weight: 700;
+    color: #FFFFFF;
+}
+QLabel#BadgeBoost {
+    background-color: #3B1620;
+    color: #FF6B81;
+    border: 1px solid #6E1F33;
+    border-radius: 10px;
+    padding: 4px 12px;
+    font-weight: 600;
+    font-size: 12px;
+}
+QLabel#BadgeBalanced {
+    background-color: #163024;
+    color: #4ADE80;
+    border: 1px solid #22543D;
+    border-radius: 10px;
+    padding: 4px 12px;
+    font-weight: 600;
+    font-size: 12px;
+}
+QPushButton {
+    background-color: #212432;
+    color: #F5F5F7;
+    border: 1px solid #32364A;
+    border-radius: 9px;
+    padding: 8px 16px;
+    font-weight: 600;
+}
+QPushButton:hover {
+    background-color: #2B2F40;
+    border-color: #454A64;
+}
+QPushButton:disabled {
+    background-color: #191B24;
+    color: #6B7280;
+    border-color: #232634;
+}
+QPushButton#PrimaryBtn {
+    background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #E8274B, stop:1 #D21F3C);
+    color: #FFFFFF;
+    border: 1px solid #FF4D6D;
+}
+QPushButton#PrimaryBtn:hover {
+    background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #FF3D61, stop:1 #E8274B);
+}
+QComboBox {
+    background-color: #1E202C;
+    color: #F5F5F7;
+    border: 1px solid #32364A;
+    border-radius: 8px;
+    padding: 6px 12px;
+    min-width: 210px;
+}
+QComboBox QAbstractItemView {
+    background-color: #1B1D27;
+    color: #F5F5F7;
+    selection-background-color: #D21F3C;
+    border: 1px solid #32364A;
+}
+"""
+
+
+class GlassCard(QFrame):
+    def __init__(self, obj_name: str = "GlassCard") -> None:
+        super().__init__()
+        self.setObjectName(obj_name)
+
+
+class RavanaNetworkCenter(QMainWindow):
+    def __init__(self) -> None:
+        super().__init__()
+        self.setWindowTitle("Ravana OS Network & Ping Booster")
+        self.resize(860, 680)
+        self.setMinimumSize(740, 580)
+        if Path(LOGO_PATH).exists():
+            self.setWindowIcon(QIcon(LOGO_PATH))
+
+        self.proc: QProcess | None = None
+        self.snap_proc: QProcess | None = None
+        self.buf = ""
+        self.snap_buf = ""
+        self.busy = False
+        self.snap: dict = {}
+
+        root = QWidget()
+        root.setObjectName("Root")
+        self.setCentralWidget(root)
+        outer = QVBoxLayout(root)
+        outer.setContentsMargins(20, 18, 20, 18)
+        outer.setSpacing(14)
+
+        # ---- Hero Card ----
+        hero = GlassCard("HeroCard")
+        hl = QHBoxLayout(hero)
+        hl.setContentsMargins(18, 16, 18, 16)
+        hl.setSpacing(14)
+
+        logo_lbl = QLabel()
+        logo_file = OS_ICON_PATH if Path(OS_ICON_PATH).exists() else LOGO_PATH
+        if Path(logo_file).exists():
+            dpr = self.devicePixelRatioF()
+            pm = QPixmap(logo_file).scaled(
+                round(52 * dpr),
+                round(52 * dpr),
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+            pm.setDevicePixelRatio(dpr)
+            logo_lbl.setPixmap(pm)
+        hl.addWidget(logo_lbl)
+
+        title_col = QVBoxLayout()
+        title_col.setSpacing(3)
+        ht = QLabel("Network Speed & Gaming Ping Booster")
+        ht.setObjectName("HeroTitle")
+        self.hero_sub = QLabel("TCP BBR + Fair Queueing active • Checking interface...")
+        self.hero_sub.setObjectName("Muted")
+        self.hero_sub.setWordWrap(True)
+        title_col.addWidget(ht)
+        title_col.addWidget(self.hero_sub)
+        hl.addLayout(title_col, 1)
+
+        self.mode_badge = QLabel("High-Speed Mode")
+        self.mode_badge.setObjectName("BadgeBalanced")
+        hl.addWidget(self.mode_badge)
+
+        self.btn_ping = QPushButton("Measure Ping")
+        self.btn_ping.clicked.connect(lambda: self.run_async(["--ping-test"], privileged=False))
+        hl.addWidget(self.btn_ping)
+        outer.addWidget(hero)
+
+        # ---- Live Telemetry Strip ----
+        stats_row = QHBoxLayout()
+        stats_row.setSpacing(12)
+        self.val_ping, card_p = self._metric_card("Internet Ping (1.1.1.1)", "—")
+        self.val_jitter, card_j = self._metric_card("Packet Jitter", "—")
+        self.val_link, card_l = self._metric_card("Active Link", "Checking...")
+        self.val_qdisc, card_q = self._metric_card("TCP / Queue Engine", "BBR / fq")
+        for c in (card_p, card_j, card_l, card_q):
+            stats_row.addWidget(c, 1)
+        outer.addLayout(stats_row)
+
+        # ---- Cards Scroll Area ----
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        body = QWidget()
+        bl = QVBoxLayout(body)
+        bl.setContentsMargins(0, 0, 0, 0)
+        bl.setSpacing(12)
+
+        # 1. Gaming Ping Booster Card
+        boost_card = GlassCard()
+        b_lay = QVBoxLayout(boost_card)
+        b_lay.setContentsMargins(16, 14, 16, 14)
+        b_lay.setSpacing(8)
+        bh = QHBoxLayout()
+        b_title = QLabel("Gaming Ping Booster")
+        b_title.setObjectName("SectionTitle")
+        self.boost_state_lbl = QLabel("Off — High-throughput BBR download mode")
+        self.boost_state_lbl.setObjectName("Muted")
+        self.btn_boost = QPushButton("Enable Ping Booster")
+        self.btn_boost.setObjectName("PrimaryBtn")
+        self.btn_boost.clicked.connect(self.toggle_boost)
+        bh.addWidget(b_title)
+        bh.addSpacing(8)
+        bh.addWidget(self.boost_state_lbl, 1)
+        bh.addWidget(self.btn_boost)
+        b_lay.addLayout(bh)
+        b_desc = QLabel(
+            "Switches active NIC queueing to CAKE / FQ-CoDel anti-bufferbloat, enables low-latency TCP socket flushing, "
+            "disables Wi-Fi/Ethernet power-saving sleep delays, and activates network-latency CPU tuning."
+        )
+        b_desc.setObjectName("Muted")
+        b_desc.setWordWrap(True)
+        b_lay.addWidget(b_desc)
+        bl.addWidget(boost_card)
+
+        # 2. Fast DNS Card
+        dns_card = GlassCard()
+        dl = QVBoxLayout(dns_card)
+        dl.setContentsMargins(16, 14, 16, 14)
+        dl.setSpacing(8)
+        dt = QLabel("Low-Latency DNS Cache")
+        dt.setObjectName("SectionTitle")
+        dl.addWidget(dt)
+        drow = QHBoxLayout()
+        dlbl = QLabel("DNS Resolver:")
+        dlbl.setMinimumWidth(110)
+        self.dns_combo = QComboBox()
+        self.dns_combo.addItem("Auto (Router / ISP)", "auto")
+        self.dns_combo.addItem("Cloudflare 1.1.1.1 (Lowest Ping)", "cloudflare")
+        self.dns_combo.addItem("Quad9 9.9.9.9 (Private + Fast)", "quad9")
+        self.dns_combo.addItem("Google 8.8.8.8", "google")
+        self.btn_dns = QPushButton("Apply DNS")
+        self.btn_dns.clicked.connect(lambda: self.run_async(["--dns", str(self.dns_combo.currentData())], privileged=True))
+        drow.addWidget(dlbl)
+        drow.addWidget(self.dns_combo, 1)
+        drow.addWidget(self.btn_dns)
+        dl.addLayout(drow)
+        d_desc = QLabel("Backed by Ravana local dnsmasq cache (4,096 entries) for sub-millisecond repeated lookups.")
+        d_desc.setObjectName("Muted")
+        d_desc.setWordWrap(True)
+        dl.addWidget(d_desc)
+        bl.addWidget(dns_card)
+
+        # 3. Always-On Speed Engine Card
+        eng_card = GlassCard()
+        el = QVBoxLayout(eng_card)
+        el.setContentsMargins(16, 14, 16, 14)
+        el.setSpacing(6)
+        et = QLabel("Always-On Network Speed Optimizations")
+        et.setObjectName("SectionTitle")
+        self.eng_lbl = QLabel(
+            "• TCP BBR congestion control + FQ pacing\n"
+            "• 16 MiB socket buffers + TCP Fast Open (TFO) + MTU probing\n"
+            "• Wi-Fi power-save disabled globally in NetworkManager to stop latency spikes"
+        )
+        self.eng_lbl.setObjectName("Muted")
+        self.eng_lbl.setWordWrap(True)
+        el.addWidget(et)
+        el.addWidget(self.eng_lbl)
+        bl.addWidget(eng_card)
+
+        self.status_msg = QLabel("Ready.")
+        self.status_msg.setObjectName("Muted")
+        bl.addWidget(self.status_msg)
+        bl.addStretch(1)
+
+        scroll.setWidget(body)
+        outer.addWidget(scroll, 1)
+
+        QTimer.singleShot(80, lambda: self.run_async(["--status-json"], privileged=False, initial=True))
+
+    def _metric_card(self, title: str, initial: str) -> tuple[QLabel, GlassCard]:
+        card = GlassCard("MetricPill")
+        lay = QVBoxLayout(card)
+        lay.setContentsMargins(14, 10, 14, 10)
+        lay.setSpacing(4)
+        t = QLabel(title)
+        t.setObjectName("Muted")
+        v = QLabel(initial)
+        v.setObjectName("MetricVal")
+        lay.addWidget(t)
+        lay.addWidget(v)
+        return v, card
+
+    def set_busy(self, busy: bool) -> None:
+        self.busy = busy
+        for b in (self.btn_ping, self.btn_boost, self.btn_dns):
+            b.setEnabled(not busy)
+
+    def run_async(self, args: list[str], privileged: bool, initial: bool = False) -> None:
+        if initial:
+            if self.snap_proc and self.snap_proc.state() != QProcess.ProcessState.NotRunning:
+                return
+            self.snap_buf = ""
+            self.snap_proc = QProcess(self)
+            self.snap_proc.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
+            self.snap_proc.readyReadStandardOutput.connect(self._read_snap)
+            self.snap_proc.finished.connect(self._done_snap)
+            self.snap_proc.start(BACKEND, args)
+            return
+
+        if self.busy:
+            return
+        self.buf = ""
+        self.set_busy(True)
+        self.status_msg.setText("Measuring ping & jitter..." if "--ping-test" in args else "Applying network profile...")
+        self.proc = QProcess(self)
+        self.proc.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
+        self.proc.readyReadStandardOutput.connect(self._read_proc)
+        self.proc.finished.connect(self._done_proc)
+        if privileged:
+            self.proc.start("pkexec", [BACKEND, *args])
+        else:
+            self.proc.start(BACKEND, args)
+
+    def _read_snap(self) -> None:
+        if self.snap_proc:
+            self.snap_buf += bytes(self.snap_proc.readAllStandardOutput()).decode("utf-8", errors="replace")
+
+    def _done_snap(self, code: int, _st) -> None:
+        self._read_snap()
+        if code == 0 and self.snap_buf.strip():
+            try:
+                self.apply_snapshot(json.loads(self.snap_buf))
+            except json.JSONDecodeError:
+                pass
+
+    def _read_proc(self) -> None:
+        if self.proc:
+            self.buf += bytes(self.proc.readAllStandardOutput()).decode("utf-8", errors="replace")
+
+    def _done_proc(self, code: int, _st) -> None:
+        self._read_proc()
+        self.set_busy(False)
+        if code == 0 and self.buf.strip():
+            try:
+                data = json.loads(self.buf)
+                self.apply_snapshot(data)
+                if data.get("message"):
+                    self.status_msg.setText(str(data["message"]))
+                elif data.get("ping_ms") is not None:
+                    self.status_msg.setText(f"Ping test finished: {data['ping_ms']} ms avg, {data['jitter_ms']} ms jitter.")
+                else:
+                    self.status_msg.setText("Network unreachable or ICMP ping blocked.")
+                return
+            except json.JSONDecodeError:
+                pass
+        if code in (126, 127):
+            self.status_msg.setText("Authorization cancelled.")
+        else:
+            self.status_msg.setText("Action did not complete.")
+
+    def toggle_boost(self) -> None:
+        cur = bool(self.snap.get("gaming_boost", False))
+        self.run_async(["--boost", "off" if cur else "on"], privileged=True)
+
+    def apply_snapshot(self, s: dict) -> None:
+        self.snap = s
+        boost = bool(s.get("gaming_boost", False))
+        cc = str(s.get("congestion_control", "cubic")).upper()
+        qd = str(s.get("active_qdisc", s.get("default_qdisc", "fq")))
+        iface = str(s.get("active_iface", "none"))
+        spd = str(s.get("link_speed", "—"))
+
+        self.hero_sub.setText(f"Interface: {iface} • Engine: {cc} + {qd} • DNS: {s.get('dns_label', 'Auto')}")
+        self.val_link.setText(spd if iface != "none" else "Offline")
+        self.val_qdisc.setText(f"{cc} / {qd}")
+        self.val_ping.setText(f"{s['ping_ms']} ms" if s.get("ping_ms") is not None else "—")
+        self.val_jitter.setText(f"{s['jitter_ms']} ms" if s.get("jitter_ms") is not None else "—")
+
+        if boost:
+            self.mode_badge.setText("Ping Booster ON")
+            self.mode_badge.setObjectName("BadgeBoost")
+            self.boost_state_lbl.setText("Active — Low-jitter CAKE / FQ-CoDel + Low-Latency TCP")
+            self.btn_boost.setText("Disable Ping Booster")
+        else:
+            self.mode_badge.setText("High-Speed Mode")
+            self.mode_badge.setObjectName("BadgeBalanced")
+            self.boost_state_lbl.setText("Off — Balanced high-throughput TCP BBR + FQ pacing")
+            self.btn_boost.setText("Enable Ping Booster")
+        self.mode_badge.style().unpolish(self.mode_badge)
+        self.mode_badge.style().polish(self.mode_badge)
+
+        idx = self.dns_combo.findData(s.get("dns_mode", "auto"))
+        if idx >= 0:
+            self.dns_combo.setCurrentIndex(idx)
+
+
+def main() -> int:
+    app = QApplication(sys.argv)
+    app.setApplicationName("Ravana OS Network & Ping Booster")
+    app.setDesktopFileName("ravana-network")
+    app.setStyleSheet(STYLESHEET)
+    win = RavanaNetworkCenter()
+    win.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

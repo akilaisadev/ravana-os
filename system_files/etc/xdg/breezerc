@@ -1,6 +1,16 @@
 [Common]
 DrawBorderOnMaximizedWindows=false
 OutlineCloseButton=false
+ShadowSize=ShadowMedium
+ShadowStrength=190
+ShadowColor=0,0,0
+
+[Style]
+MenuOpacity=88
+ScrollBarAddLine=0
+ScrollBarSubLine=0
+SliderDrawTickMarks=false
+TabBarDrawCenteredTabs=false
 
 [Windeco]
 BorderSize=BorderNormal

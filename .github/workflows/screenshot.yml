@@ -84,7 +84,7 @@ jobs:
           # Apply commit's system_files directly for fast UI feedback on push/dispatch
           if [ "${{ github.event_name }}" != "workflow_run" ]; then
             sudo cp -a system_files/. rootfs/
-            sudo chmod +x rootfs/usr/local/bin/ravana-update* || true
+            sudo chmod +x rootfs/usr/local/bin/ravana-* || true
           fi
 
           mkdir -p shots previews

@@ -1,3 +1,6 @@
 [General]
-type=image
 background=/usr/share/wallpapers/Ravana/contents/images/3840x2160.png
+type=image
+Font=Inter
+FontSize=10
+Color=#F5F5F7

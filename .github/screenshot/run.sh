@@ -112,6 +112,15 @@ if command -v kinfocenter >/dev/null 2>&1; then
     sleep 1
 fi
 
+# Ravana OS Network & Ping Booster GUI (PyQt6)
+if [ -x /usr/local/bin/ravana-net-gui ]; then
+    /usr/local/bin/ravana-net-gui >"$OUT/net-gui.log" 2>&1 &
+    NPID=$!
+    shot 08-network-booster 4
+    kill "$NPID" 2>/dev/null || true
+    sleep 1
+fi
+
 # Konsole blurred dark glass terminal
 if command -v konsole >/dev/null 2>&1; then
     konsole --profile Ravana >/dev/null 2>&1 &

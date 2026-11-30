@@ -1,0 +1,30 @@
+/* Ravana OS GTK4 Obsidian & Crimson Glass Overrides */
+@define-color accent_bg_color #e8274b;
+@define-color accent_fg_color #ffffff;
+@define-color accent_color #ff5a76;
+@define-color window_bg_color #101116;
+@define-color window_fg_color #f5f5f7;
+@define-color view_bg_color #0c0d11;
+@define-color view_fg_color #f5f5f7;
+@define-color headerbar_bg_color #14151c;
+@define-color card_bg_color #13141b;
+@define-color popover_bg_color #15161f;
+
+entry, button {
+    border-radius: 8px;
+}
+
+entry:focus-within {
+    outline-color: #e8274b;
+}
+
+scrollbar > range > trough > slider {
+    min-width: 6px;
+    min-height: 6px;
+    border-radius: 99px;
+    background-color: alpha(#f5f5f7, 0.22);
+}
+
+scrollbar > range > trough > slider:hover {
+    background-color: #e8274b;
+}

@@ -1,0 +1,305 @@
+#!/usr/bin/env python3
+"""Ravana OS Network Speed Optimizer & Gaming Ping Booster backend & CLI."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+CONFIG_FILE = Path("/etc/ravana-net.json")
+GAMING_SYSCTL = Path("/etc/sysctl.d/99-ravana-gaming-net.conf")
+
+DNS_PROFILES = {
+    "auto": ("Auto (Router / ISP)", []),
+    "cloudflare": ("Cloudflare 1.1.1.1 (Lowest Ping)", ["1.1.1.1", "1.0.0.1"]),
+    "quad9": ("Quad9 9.9.9.9 (Private + Fast)", ["9.9.9.9", "149.112.112.112"]),
+    "google": ("Google 8.8.8.8", ["8.8.8.8", "8.8.4.4"]),
+}
+
+GAMING_SYSCTL_CONTENT = """# Active only when Ravana Gaming Ping Booster is enabled
+net.ipv4.tcp_low_latency = 1
+net.ipv4.tcp_autocorking = 0
+net.core.busy_read = 50
+net.core.busy_poll = 50
+"""
+
+
+def read_config() -> dict:
+    default = {"gaming_boost": False, "dns_mode": "auto"}
+    if not CONFIG_FILE.exists():
+        return default
+    try:
+        data = json.loads(CONFIG_FILE.read_text(encoding="utf-8", errors="replace"))
+        if isinstance(data, dict):
+            return {
+                "gaming_boost": bool(data.get("gaming_boost", False)),
+                "dns_mode": data.get("dns_mode", "auto") if data.get("dns_mode") in DNS_PROFILES else "auto",
+            }
+    except (json.JSONDecodeError, OSError):
+        pass
+    return default
+
+
+def write_config(cfg: dict) -> None:
+    CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
+    CONFIG_FILE.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+
+
+def read_sysctl(key: str, fallback: str = "") -> str:
+    p = Path("/proc/sys") / key.replace(".", "/")
+    if p.exists():
+        try:
+            return p.read_text(encoding="utf-8", errors="replace").strip()
+        except OSError:
+            pass
+    return fallback
+
+
+def default_route_info() -> tuple[str, str]:
+    """Return (active_iface, gateway_ip) from ip route, or ('', '')."""
+    if not shutil.which("ip"):
+        return "", ""
+    res = subprocess.run(["ip", "-j", "route", "show", "default"], capture_output=True, text=True)
+    if res.returncode == 0 and res.stdout.strip():
+        try:
+            routes = json.loads(res.stdout)
+            if isinstance(routes, list) and routes:
+                return str(routes[0].get("dev", "")), str(routes[0].get("gateway", ""))
+        except json.JSONDecodeError:
+            pass
+    return "", ""
+
+
+def iface_details(iface: str) -> dict:
+    if not iface:
+        return {"name": "none", "type": "offline", "speed": "—", "qdisc": "—"}
+    is_wifi = Path(f"/sys/class/net/{iface}/wireless").exists()
+    speed_txt = "Wi-Fi" if is_wifi else "Ethernet"
+    speed_file = Path(f"/sys/class/net/{iface}/speed")
+    if not is_wifi and speed_file.exists():
+        try:
+            mbps = int(speed_file.read_text(encoding="utf-8").strip())
+            if mbps > 0:
+                speed_txt = f"{mbps // 1000} Gbps" if mbps >= 1000 else f"{mbps} Mbps"
+        except (OSError, ValueError):
+            pass
+    elif is_wifi and shutil.which("iw"):
+        iw_res = subprocess.run(["iw", "dev", iface, "link"], capture_output=True, text=True)
+        m = re.search(r"tx bitrate:\s*([\d.]+\s*\S+)", iw_res.stdout)
+        if m:
+            speed_txt = f"Wi-Fi ({m.group(1)})"
+
+    qdisc = "default"
+    if shutil.which("tc"):
+        tc_res = subprocess.run(["tc", "qdisc", "show", "dev", iface], capture_output=True, text=True)
+        m = re.search(r"qdisc\s+(\S+)\s+\d+:\s+root", tc_res.stdout)
+        if m:
+            qdisc = m.group(1)
+    return {
+        "name": iface,
+        "type": "wifi" if is_wifi else "ethernet",
+        "speed": speed_txt,
+        "qdisc": qdisc,
+    }
+
+
+def run_ping(target: str) -> tuple[float | None, float | None]:
+    """Run a fast 4-packet ping and return (avg_ms, jitter_ms)."""
+    if not target or not shutil.which("ping"):
+        return None, None
+    res = subprocess.run(
+        ["ping", "-c", "4", "-i", "0.2", "-W", "1", target],
+        capture_output=True,
+        text=True,
+    )
+    if res.returncode != 0:
+        return None, None
+    # rtt min/avg/max/mdev = 12.1/13.4/15.2/1.1 ms
+    m = re.search(r"=\s*[\d.]+/([\d.]+)/[\d.]+/([\d.]+)\s*ms", res.stdout)
+    if not m:
+        return None, None
+    try:
+        return round(float(m.group(1)), 1), round(float(m.group(2)), 1)
+    except ValueError:
+        return None, None
+
+
+def apply_gaming_boost(enabled: bool) -> list[str]:
+    notes: list[str] = []
+    iface, _ = default_route_info()
+
+    if enabled:
+        for mod in ("sch_cake", "sch_fq_codel", "tcp_bbr"):
+            subprocess.run(["modprobe", mod], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        GAMING_SYSCTL.parent.mkdir(parents=True, exist_ok=True)
+        GAMING_SYSCTL.write_text(GAMING_SYSCTL_CONTENT, encoding="utf-8")
+        for kv in ("net.ipv4.tcp_low_latency=1", "net.ipv4.tcp_autocorking=0", "net.core.busy_read=50", "net.core.busy_poll=50"):
+            subprocess.run(["sysctl", "-w", kv], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+        if iface and shutil.which("tc"):
+            for qdisc_args in (["cake", "besteffort"], ["fq_codel"], ["fq"]):
+                res = subprocess.run(["tc", "qdisc", "replace", "dev", iface, "root", *qdisc_args], capture_output=True, text=True)
+                if res.returncode == 0:
+                    notes.append(f"Active qdisc on {iface}: {qdisc_args[0]}")
+                    break
+        if iface and Path(f"/sys/class/net/{iface}/wireless").exists() and shutil.which("iw"):
+            subprocess.run(["iw", "dev", iface, "set", "power_save", "off"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            notes.append(f"Wi-Fi power save disabled on {iface}")
+        elif iface and shutil.which("ethtool"):
+            subprocess.run(["ethtool", "--set-eee", iface, "eee", "off"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            notes.append(f"Ethernet EEE low-latency enabled on {iface}")
+        if shutil.which("tuned-adm"):
+            subprocess.run(["tuned-adm", "profile", "network-latency"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            notes.append("Tuned profile set to network-latency")
+    else:
+        GAMING_SYSCTL.unlink(missing_ok=True)
+        for kv in ("net.ipv4.tcp_low_latency=0", "net.ipv4.tcp_autocorking=1", "net.core.busy_read=0", "net.core.busy_poll=0"):
+            subprocess.run(["sysctl", "-w", kv], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if iface and shutil.which("tc"):
+            res = subprocess.run(["tc", "qdisc", "replace", "dev", iface, "root", "fq"], capture_output=True, text=True)
+            if res.returncode == 0:
+                notes.append(f"Restored fq BBR pacing on {iface}")
+        if shutil.which("tuned-adm"):
+            subprocess.run(["tuned-adm", "auto_profile"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            notes.append("Restored adaptive tuned profile")
+
+    return notes
+
+
+def apply_dns_profile(mode: str) -> str:
+    if mode not in DNS_PROFILES:
+        raise ValueError(f"Unknown DNS mode: {mode}")
+    if not shutil.which("nmcli"):
+        return "DNS profile saved (NetworkManager unavailable in this environment)."
+    res = subprocess.run(
+        ["nmcli", "-t", "-f", "NAME,DEVICE", "connection", "show", "--active"],
+        capture_output=True,
+        text=True,
+    )
+    active_cons = [line.split(":", 1)[0] for line in res.stdout.splitlines() if ":" in line and not line.startswith("lo:")]
+    _, servers = DNS_PROFILES[mode]
+    for con in active_cons:
+        if servers:
+            subprocess.run(
+                ["nmcli", "connection", "modify", con, "ipv4.dns", " ".join(servers), "ipv4.ignore-auto-dns", "yes"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        else:
+            subprocess.run(
+                ["nmcli", "connection", "modify", con, "ipv4.dns", "", "ipv4.ignore-auto-dns", "no"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        subprocess.run(["nmcli", "connection", "up", con], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if not active_cons:
+        return f"Saved DNS mode ({DNS_PROFILES[mode][0]}) for next connection."
+    return f"Applied {DNS_PROFILES[mode][0]} on {', '.join(active_cons)}."
+
+
+def build_snapshot(with_ping: bool = False) -> dict:
+    cfg = read_config()
+    iface, gw = default_route_info()
+    info = iface_details(iface)
+    cc = read_sysctl("net.ipv4.tcp_congestion_control", "cubic")
+    qd = read_sysctl("net.core.default_qdisc", "pfifo_fast")
+    low_lat = read_sysctl("net.ipv4.tcp_low_latency", "0") == "1"
+
+    snap = {
+        "gaming_boost": bool(cfg["gaming_boost"]),
+        "dns_mode": cfg["dns_mode"],
+        "dns_label": DNS_PROFILES[cfg["dns_mode"]][0],
+        "congestion_control": cc,
+        "bbr_active": cc == "bbr",
+        "default_qdisc": qd,
+        "tcp_low_latency": low_lat,
+        "active_iface": info["name"],
+        "iface_type": info["type"],
+        "link_speed": info["speed"],
+        "active_qdisc": info["qdisc"],
+        "gateway": gw,
+        "ping_ms": None,
+        "jitter_ms": None,
+        "gateway_ms": None,
+    }
+    if with_ping:
+        snap["ping_ms"], snap["jitter_ms"] = run_ping("1.1.1.1")
+        snap["gateway_ms"], _ = run_ping(gw)
+    return snap
+
+
+def ensure_root(args_list: list[str]) -> None:
+    if os.geteuid() != 0:
+        if os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
+            os.execvp("pkexec", ["pkexec", "/usr/local/bin/ravana-net", *args_list])
+        os.execvp("sudo", ["sudo", "/usr/local/bin/ravana-net", *args_list])
+
+
+def main() -> int:
+    if len(sys.argv) == 1 and (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")) and Path("/usr/local/bin/ravana-net-gui").exists():
+        os.execvp("/usr/local/bin/ravana-net-gui", ["/usr/local/bin/ravana-net-gui"])
+
+    parser = argparse.ArgumentParser(description="Ravana OS Network Optimizer & Gaming Ping Booster")
+    parser.add_argument("--status-json", action="store_true", help="Print network & ping booster status JSON")
+    parser.add_argument("--ping-test", action="store_true", help="Run live ping/jitter benchmark and print JSON")
+    parser.add_argument("--boost", choices=("on", "off"), help="Toggle Gaming Ping Booster")
+    parser.add_argument("--dns", choices=list(DNS_PROFILES.keys()), help="Set low-latency DNS profile")
+    parser.add_argument("--apply-saved", action="store_true", help="Apply saved profile at boot")
+    args = parser.parse_args()
+
+    if args.status_json:
+        print(json.dumps(build_snapshot(with_ping=False)), flush=True)
+        return 0
+
+    if args.ping_test:
+        print(json.dumps(build_snapshot(with_ping=True)), flush=True)
+        return 0
+
+    if args.apply_saved:
+        if os.geteuid() != 0:
+            return 1
+        cfg = read_config()
+        apply_gaming_boost(cfg["gaming_boost"])
+        return 0
+
+    if args.boost:
+        ensure_root(sys.argv[1:])
+        cfg = read_config()
+        enabled = args.boost == "on"
+        cfg["gaming_boost"] = enabled
+        write_config(cfg)
+        notes = apply_gaming_boost(enabled)
+        snap = build_snapshot(with_ping=False)
+        snap["message"] = "; ".join(notes) if notes else ("Gaming Ping Booster enabled." if enabled else "Balanced high-speed mode active.")
+        print(json.dumps(snap), flush=True)
+        return 0
+
+    if args.dns:
+        ensure_root(sys.argv[1:])
+        cfg = read_config()
+        cfg["dns_mode"] = args.dns
+        write_config(cfg)
+        msg = apply_dns_profile(args.dns)
+        snap = build_snapshot(with_ping=False)
+        snap["message"] = msg
+        print(json.dumps(snap), flush=True)
+        return 0
+
+    snap = build_snapshot(with_ping=True)
+    print(f"=== Ravana OS Network & Ping Booster ===")
+    print(f"  * Interface       : {snap['active_iface']} ({snap['link_speed']})")
+    print(f"  * Congestion/Qdisc: {snap['congestion_control']} / {snap['active_qdisc']}")
+    print(f"  * Gaming Booster  : {'ON (low-latency)' if snap['gaming_boost'] else 'OFF (high-throughput)'}")
+    print(f"  * DNS Profile     : {snap['dns_label']}")
+    if snap["ping_ms"] is not None:
+        print(f"  * Latency/Jitter  : {snap['ping_ms']} ms avg / {snap['jitter_ms']} ms jitter")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

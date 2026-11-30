@@ -21,13 +21,14 @@ for f in etc/default/zramswap etc/default/earlyoom; do
 done
 
 printf '%s\n' "$VERSION" > "$STAGE/etc/ravana-version"
-chmod +x "$STAGE/usr/local/bin/ravana-update" "$STAGE/usr/local/bin/ravana-update-gui" "$STAGE/etc/profile.d/"*.sh
+chmod +x "$STAGE/usr/local/bin/ravana-update" "$STAGE/usr/local/bin/ravana-update-gui" \
+    "$STAGE/usr/local/bin/ravana-net" "$STAGE/usr/local/bin/ravana-net-gui" "$STAGE/etc/profile.d/"*.sh
 
 # Build Depends (required desktop/system/updater runtime) and Recommends (user/dev apps)
 ALL_PKGS="$(grep -hvE '^\s*(#|$)' \
     "$REPO/live_build/config/package-lists/10-desktop-ui.list.chroot" \
     "$REPO/live_build/config/package-lists/20-dev-perf.list.chroot")"
-OPT_RE='^(firefox-esr|kate|gwenview|kde-spectacle|git|build-essential|neovim|tmux|ripgrep|fd-find|fzf|bat|btop|fastfetch|python3-pip|python3-venv|nodejs|npm|podman|buildah|uidmap|passt|slirp4netns|catatonit|containers-storage|flatpak|gamemode|mangohud)$'
+OPT_RE='^(firefox-esr|kate|gwenview|kde-spectacle|git|build-essential|neovim|tmux|ripgrep|fd-find|fzf|bat|btop|fastfetch|python3-pip|python3-venv|nodejs|npm|podman|buildah|uidmap|passt|slirp4netns|catatonit|containers-storage|flatpak|gamemode|mangohud|ethtool|iw|iputils-ping)$'
 DEPS="$(printf '%s\n' "$ALL_PKGS" | grep -vE "$OPT_RE" | paste -sd ',' - | sed 's/,/, /g')"
 RECS="$(printf '%s\n' "$ALL_PKGS" | grep -E "$OPT_RE" | paste -sd ',' - | sed 's/,/, /g')"
 
@@ -91,9 +92,13 @@ fi
 
 if [ -d /run/systemd/system ]; then
     systemctl daemon-reload || true
+    for mod in tcp_bbr sch_fq sch_fq_codel; do
+        modprobe "$mod" >/dev/null 2>&1 || true
+    done
     if [ ! -f /etc/ravana-update-paused ]; then
         systemctl enable --now apt-daily.timer ravana-os-update.timer >/dev/null 2>&1 || true
     fi
+    systemctl enable --now ravana-net-boost.service >/dev/null 2>&1 || true
     sysctl --system >/dev/null 2>&1 || true
     udevadm control --reload >/dev/null 2>&1 || true
 fi

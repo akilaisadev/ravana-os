@@ -22,6 +22,7 @@ launcher.writeConfig("favoritesPortedToKAstats", true);
 launcher.writeConfig("favorites", [
     "install-ravana.desktop",
     "ravana-update.desktop",
+    "ravana-network.desktop",
     "pcmanfm-qt.desktop",
     "io.github.cboxdoerfer.FSearch.desktop",
     "org.kde.konsole.desktop",

@@ -1,0 +1,11 @@
+[Unit]
+Description=Apply saved Ravana OS Network & Gaming Ping Booster profile
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/ravana-net --apply-saved
+
+[Install]
+WantedBy=multi-user.target

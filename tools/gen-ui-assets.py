@@ -1168,6 +1168,155 @@ def tasks_svg(R=10):
             f'viewBox="0 0 {total_w} {total_h}">{"".join(els)}</svg>\n')
 
 
+def prefixed_ninepatch_svg(R, states, margins=(6, 6, 8, 8), smoothing=0.35, extra_els=None):
+    """Build a multi-state 9-patch SVG (buttons, lineedits, viewitems, scrollbars).
+
+    `states` is a list of (prefix, fill_hex, fill_alpha, border_hex, border_alpha).
+    """
+    p = min((1 + smoothing) * R, 1e9)
+    B = int(math.ceil(p))
+    C = 16
+    F = 2 * B + C
+    order = {"topright": 0, "bottomright": 1, "bottomleft": 2, "topleft": 3}
+    inner = {"topleft": (B, B), "topright": (B + C, B), "bottomright": (B + C, B + C),
+             "bottomleft": (B, B + C)}
+    cells = {
+        "topleft": (0, 0, B, B), "top": (B, 0, C, B), "topright": (B + C, 0, B, B),
+        "left": (0, B, B, C), "center": (B, B, C, C), "right": (B + C, B, B, C),
+        "bottomleft": (0, B + C, B, B), "bottom": (B, B + C, C, B),
+        "bottomright": (B + C, B + C, B, B),
+    }
+
+    def subpath(c, name, inset, ox, oy):
+        Cc0, u, v = rect_corners(ox, oy, F, F)[order[name]]
+        Cc, _, _ = rect_corners(ox + inset, oy + inset, F - 2 * inset, F - 2 * inset)[order[name]]
+        ix, iy = inner[name]
+        c.move_to(ox + ix, oy + iy)
+        if inset > 0:
+            c.line_to(Cc0[0] - B * u[0], Cc0[1] - B * u[1])
+        c.line_to(Cc[0] - (B - inset) * u[0], Cc[1] - (B - inset) * u[1])
+        _corner(c, Cc, u, v, max(1.0, R - inset), smoothing, F / 2 - inset, move=False)
+        c.line_to(Cc[0] + (B - inset) * v[0], Cc[1] + (B - inset) * v[1])
+        if inset > 0:
+            c.line_to(Cc0[0] + B * v[0], Cc0[1] + B * v[1])
+        c.close_path()
+
+    els = ['<rect id="hint-stretch-borders" x="0" y="0" width="2" height="2" fill="none"/>']
+    if extra_els:
+        els.extend(extra_els)
+    edge_band = {"top": (B, 0, C, 1), "bottom": (B, F - 1, C, 1),
+                 "left": (0, B, 1, C), "right": (F - 1, B, 1, C)}
+    ox_base = 10
+    mt, mb, ml, mr = margins
+    for idx, (prefix, fill_hex, f_alpha, rim_hex, r_alpha) in enumerate(states):
+        ox = ox_base + idx * (F + 24)
+        oy = 10
+        for name, (x, y, w, h) in cells.items():
+            g = [f'<g id="{prefix}-{name}">']
+            if name in order:
+                d_fill = _svg_path_from_cairo(lambda c, n=name, x0=ox, y0=oy: subpath(c, n, 0.0, x0, y0))
+                g.append(f'<path d="{d_fill}" fill="{fill_hex}" fill-opacity="{f_alpha}"/>')
+                if r_alpha > 0:
+                    def band_fn(c, n=name, x0=ox, y0=oy):
+                        subpath(c, n, 0.0, x0, y0)
+                        subpath(c, n, 1.0, x0, y0)
+                    d_rim = _svg_path_from_cairo(band_fn)
+                    g.append(f'<path d="{d_rim}" fill="{rim_hex}" fill-opacity="{r_alpha}" fill-rule="evenodd"/>')
+            else:
+                g.append(f'<rect x="{ox + x}" y="{oy + y}" width="{w}" height="{h}" fill="{fill_hex}" fill-opacity="{f_alpha}"/>')
+                if r_alpha > 0 and name in edge_band:
+                    bx, by, bw, bh = edge_band[name]
+                    g.append(f'<rect x="{ox + bx}" y="{oy + by}" width="{bw}" height="{bh}" fill="{rim_hex}" fill-opacity="{r_alpha}"/>')
+            g.append('</g>')
+            els.append("".join(g))
+        for edge, mx, my, mw, mh in (
+            ("top", ox, oy + F + 6, 4, mt),
+            ("bottom", ox + 8, oy + F + 6, 4, mb),
+            ("left", ox + 16, oy + F + 6, ml, 4),
+            ("right", ox + 28, oy + F + 6, mr, 4),
+        ):
+            els.append(f'<rect id="{prefix}-hint-{edge}-margin" x="{mx}" y="{my}" width="{mw}" height="{mh}" fill="none"/>')
+    total_w = ox_base + len(states) * (F + 24) + 20
+    total_h = F + 40
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n'
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{total_w}" height="{total_h}" '
+            f'viewBox="0 0 {total_w} {total_h}">{"".join(els)}</svg>\n')
+
+
+def switch_svg():
+    """Ravana crimson/obsidian Plasma 6 Switch matching Breeze SVG IDs."""
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="140" height="80" viewBox="0 0 140 80">
+  <defs>
+    <linearGradient id="swOn" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="{CRIMSON}"/><stop offset="1" stop-color="{CRIMSON_HI}"/>
+    </linearGradient>
+  </defs>
+  <rect id="hint-stretch-borders" x="0" y="0" width="2" height="2" fill="none"/>
+  <rect id="hint-bar-size" x="4" y="4" width="38" height="20" fill="none"/>
+  <g id="inactive-left"><path d="M 10,0 A 10,10 0 0 0 0,10 A 10,10 0 0 0 10,20 Z" fill="#181922"/><path d="M 10,0.5 A 9.5,9.5 0 0 0 0.5,10 A 9.5,9.5 0 0 0 10,19.5" fill="none" stroke="#32364A" stroke-width="1"/></g>
+  <g id="inactive-center"><rect x="10" y="0" width="18" height="20" fill="#181922"/><rect x="10" y="0" width="18" height="1" fill="#32364A"/><rect x="10" y="19" width="18" height="1" fill="#32364A"/></g>
+  <g id="inactive-right"><path d="M 28,0 A 10,10 0 0 1 38,10 A 10,10 0 0 1 28,20 Z" fill="#181922"/><path d="M 28,0.5 A 9.5,9.5 0 0 1 37.5,10 A 9.5,9.5 0 0 1 28,19.5" fill="none" stroke="#32364A" stroke-width="1"/></g>
+  <g id="active-left"><path d="M 10,26 A 10,10 0 0 0 0,36 A 10,10 0 0 0 10,46 Z" fill="{CRIMSON}"/></g>
+  <g id="active-center"><rect x="10" y="26" width="18" height="20" fill="url(#swOn)"/></g>
+  <g id="active-right"><path d="M 28,26 A 10,10 0 0 1 38,36 A 10,10 0 0 1 28,46 Z" fill="{CRIMSON_HI}"/></g>
+  <g id="handle"><circle cx="64" cy="14" r="8.5" fill="#F5F5F7"/><circle cx="64" cy="14" r="8.5" fill="none" stroke="#0B0C10" stroke-opacity="0.25"/></g>
+  <g id="handle-hover"><circle cx="90" cy="14" r="9.5" fill="#FFFFFF"/><circle cx="90" cy="14" r="9.5" fill="none" stroke="{CRIMSON_HI}" stroke-opacity="0.65" stroke-width="1.5"/></g>
+  <g id="handle-pressed"><circle cx="116" cy="14" r="8.5" fill="#FFFFFF"/><circle cx="116" cy="14" r="8.5" fill="none" stroke="{CRIMSON}" stroke-width="2"/></g>
+  <g id="handle-focus"><circle cx="64" cy="42" r="9.5" fill="#FFFFFF"/><circle cx="64" cy="42" r="9.5" fill="none" stroke="{CRIMSON}" stroke-width="1.8"/></g>
+  <g id="handle-shadow"><circle cx="90" cy="42" r="10.5" fill="#000" fill-opacity="0.28"/></g>
+</svg>
+"""
+
+
+def slider_svg():
+    """Ravana crimson/obsidian Plasma 6 Slider handles & groove matching Breeze IDs."""
+    handles = "".join(
+        f'<g id="{name}"><circle cx="{x}" cy="{y}" r="8" fill="{CRIMSON if "focus" in name or "hover" in name else "#F5F5F7"}" stroke="#0B0C10" stroke-width="1.5"/>'
+        f'<circle cx="{x}" cy="{y}" r="3" fill="{TEXT if "focus" in name or "hover" in name else CRIMSON}"/></g>'
+        for name, x, y in (
+            ("horizontal-slider-handle", 16, 16),
+            ("horizontal-slider-hover", 40, 16),
+            ("horizontal-slider-focus", 64, 16),
+            ("vertical-slider-handle", 16, 44),
+            ("vertical-slider-hover", 40, 44),
+            ("vertical-slider-focus", 64, 44),
+        )
+    )
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80" viewBox="0 0 120 80">
+  <rect id="hint-handle-size" x="84" y="8" width="18" height="18" fill="none"/>
+  <rect id="hint-tile-center" x="0" y="0" width="2" height="2" fill="none"/>
+  <g id="horizontal-slider-shadow"><circle cx="88" cy="44" r="9.5" fill="#000" fill-opacity="0.30"/></g>
+  <g id="vertical-slider-shadow"><circle cx="108" cy="44" r="9.5" fill="#000" fill-opacity="0.30"/></g>
+  {handles}
+  <g id="groove-center"><rect x="16" y="64" width="16" height="4" rx="2" fill="#232533"/></g>
+  <g id="groove-highlight-center"><rect x="40" y="64" width="16" height="4" rx="2" fill="{CRIMSON}"/></g>
+</svg>
+"""
+
+
+def tabbar_svg():
+    """Minimal crimson active-tab accent bars for Plasma 6 TabBar."""
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="80" viewBox="0 0 160 80">
+  <rect id="hint-stretch-borders" x="0" y="0" width="2" height="2" fill="none"/>
+  <g id="north-active-tab-center"><rect x="10" y="10" width="20" height="12" fill="{CRIMSON}" fill-opacity="0.16"/></g>
+  <g id="north-active-tab-bottom"><rect x="10" y="22" width="20" height="2.5" fill="{CRIMSON}"/></g>
+  <g id="north-active-tab-hint-top-margin"><rect x="10" y="10" width="2" height="6" fill="none"/></g>
+  <g id="north-active-tab-hint-bottom-margin"><rect x="14" y="10" width="2" height="6" fill="none"/></g>
+  <g id="north-active-tab-hint-left-margin"><rect x="10" y="28" width="10" height="2" fill="none"/></g>
+  <g id="north-active-tab-hint-right-margin"><rect x="10" y="32" width="10" height="2" fill="none"/></g>
+  <g id="south-active-tab-center"><rect x="50" y="10" width="20" height="12" fill="{CRIMSON}" fill-opacity="0.16"/></g>
+  <g id="south-active-tab-top"><rect x="50" y="7.5" width="20" height="2.5" fill="{CRIMSON}"/></g>
+  <g id="south-active-tab-hint-top-margin"><rect x="50" y="10" width="2" height="6" fill="none"/></g>
+  <g id="south-active-tab-hint-bottom-margin"><rect x="54" y="10" width="2" height="6" fill="none"/></g>
+  <g id="south-active-tab-hint-left-margin"><rect x="50" y="28" width="10" height="2" fill="none"/></g>
+  <g id="south-active-tab-hint-right-margin"><rect x="50" y="32" width="10" height="2" fill="none"/></g>
+</svg>
+"""
+
+
 def gen_desktoptheme():
     root = os.path.join(USR, "plasma", "desktoptheme", "ravana")
     if os.path.isdir(root):
@@ -1178,14 +1327,74 @@ def gen_desktoptheme():
                                               shadow_size=6, shadow_dy=2, shadow_opacity=0.22),
         "dialogs/background.svgz": dict(R=14, smoothing=0.35, margins=(10, 10, 10, 10),
                                         shadow_size=20, shadow_dy=6, shadow_opacity=0.45),
+        "widgets/background.svgz": dict(R=14, smoothing=0.35, margins=(10, 10, 10, 10),
+                                        shadow_size=18, shadow_dy=5, shadow_opacity=0.40),
+        "widgets/translucentbackground.svgz": dict(R=14, smoothing=0.35, margins=(10, 10, 10, 10),
+                                                   shadow_size=16, shadow_dy=4, shadow_opacity=0.35),
         "widgets/tooltip.svgz": dict(R=9, smoothing=0.35, margins=(6, 6, 8, 8),
                                      shadow_size=10, shadow_dy=2, shadow_opacity=0.32),
     }
     variants = {"": 0.88, "translucent/": 0.68, "opaque/": 1.0, "solid/": 1.0}
+    button_svg = prefixed_ninepatch_svg(
+        8,
+        [
+            ("normal", "#1D1E28", 0.94, "#313447", 0.9),
+            ("hover", "#262837", 0.96, "#4A4E69", 1.0),
+            ("pressed", CRIMSON, 0.28, CRIMSON, 0.95),
+            ("focus", "#1D1E28", 0.96, CRIMSON_HI, 0.95),
+            ("toolbutton-hover", "#FFFFFF", 0.09, "#FFFFFF", 0.14),
+            ("toolbutton-pressed", CRIMSON, 0.24, CRIMSON_HI, 0.85),
+            ("toolbutton-focus", "#FFFFFF", 0.06, CRIMSON, 0.9),
+        ],
+        margins=(6, 6, 12, 12),
+    )
+    lineedit_svg = prefixed_ninepatch_svg(
+        8,
+        [
+            ("base", "#0B0C10", 0.96, "#2B2E40", 0.95),
+            ("hover", "#0E1016", 0.98, "#3F445E", 1.0),
+            ("focus", "#0B0C10", 1.0, CRIMSON, 0.95),
+        ],
+        margins=(5, 5, 9, 9),
+    )
+    viewitem_svg = prefixed_ninepatch_svg(
+        8,
+        [
+            ("normal", "#000000", 0.0, "#000000", 0.0),
+            ("hover", "#FFFFFF", 0.07, "#FFFFFF", 0.08),
+            ("selected", CRIMSON, 0.22, CRIMSON_HI, 0.60),
+            ("selected+hover", CRIMSON, 0.30, CRIMSON_HI, 0.80),
+        ],
+        margins=(5, 5, 8, 8),
+    )
+    scrollbar_svg = prefixed_ninepatch_svg(
+        3,
+        [
+            ("background-vertical", "#000000", 0.0, "#000000", 0.0),
+            ("background-horizontal", "#000000", 0.0, "#000000", 0.0),
+            ("slider", "#F5F5F7", 0.20, "#FFFFFF", 0.05),
+            ("mouseover-slider", CRIMSON, 0.78, CRIMSON_HI, 0.9),
+            ("sunken-slider", CRIMSON_HI, 0.92, CRIMSON_HI, 1.0),
+        ],
+        margins=(1, 1, 1, 1),
+        smoothing=0.2,
+    )
+    sw_svg = switch_svg()
+    sl_svg = slider_svg()
+    tb_svg = tabbar_svg()
     for prefix, alpha in variants.items():
         for f, kw in specs.items():
-            write_svgz(os.path.join(root, prefix + f), frame_svg(alpha=alpha, **kw))
+            eff_alpha = 0.68 if f == "widgets/translucentbackground.svgz" and prefix == "" else alpha
+            write_svgz(os.path.join(root, prefix + f), frame_svg(alpha=eff_alpha, **kw))
         write_svgz(os.path.join(root, prefix + "widgets/tasks.svgz"), tasks_svg())
+        write_svgz(os.path.join(root, prefix + "widgets/button.svgz"), button_svg)
+        write_svgz(os.path.join(root, prefix + "widgets/lineedit.svgz"), lineedit_svg)
+        write_svgz(os.path.join(root, prefix + "widgets/viewitem.svgz"), viewitem_svg)
+        write_svgz(os.path.join(root, prefix + "widgets/listitem.svgz"), viewitem_svg)
+        write_svgz(os.path.join(root, prefix + "widgets/scrollbar.svgz"), scrollbar_svg)
+        write_svgz(os.path.join(root, prefix + "widgets/switch.svgz"), sw_svg)
+        write_svgz(os.path.join(root, prefix + "widgets/slider.svgz"), sl_svg)
+        write_svgz(os.path.join(root, prefix + "widgets/tabbar.svgz"), tb_svg)
     colors_src = os.path.join(USR, "color-schemes", "RavanaDark.colors")
     if os.path.isfile(colors_src):
         shutil.copyfile(colors_src, out(root, "colors"))

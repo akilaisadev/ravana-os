@@ -31,3 +31,6 @@ irqbalance
 gamemode
 mangohud
 mesa-vulkan-drivers
+ethtool
+iw
+iputils-ping
