@@ -1,2 +1,2 @@
-# Ravana OS: Kill runaway build/browser hogs before RAM exhaustion freezes the desktop
-EARLYOOM_ARGS="-r 60 -m 5 -s 10 --avoid '(^|/)(systemd|plasmashell|kwin_wayland|sddm|sshd|Xwayland)$' --prefer '(^|/)(cc1plus|rustc|node|java|chrome|chromium)$'"
+# Ravana OS: Kill runaway build hogs before RAM exhaustion freezes desktop, audio, Wi-Fi, or calls
+EARLYOOM_ARGS="-r 60 -m 5 -s 10 --avoid '(^|/)(systemd|plasmashell|kwin_wayland|sddm|sshd|Xwayland|pipewire|wireplumber|NetworkManager|zoom)$' --prefer '(^|/)(cc1plus|rustc|node|java|chrome|chromium)$'"

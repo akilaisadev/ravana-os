@@ -416,7 +416,11 @@ class RavanaNetworkCenter(QMainWindow):
         self._read_snap()
         if code == 0 and self.snap_buf.strip():
             try:
-                self.apply_snapshot(json.loads(self.snap_buf))
+                data = json.loads(self.snap_buf)
+                self.apply_snapshot(data)
+                if data.get("active_iface", "none") != "none" and not getattr(self, "_auto_ping_started", False):
+                    self._auto_ping_started = True
+                    QTimer.singleShot(250, lambda: self.run_async(["--ping-test"], privileged=False))
             except json.JSONDecodeError:
                 pass
 

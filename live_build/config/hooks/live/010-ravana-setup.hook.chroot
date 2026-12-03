@@ -18,9 +18,9 @@ if ! command -v starship >/dev/null 2>&1; then
 fi
 
 # Enable core, dev, RAM, battery, network, update-check, fast search, and display services
-chmod +x /usr/local/bin/ravana-update /usr/local/bin/ravana-update-gui /usr/local/bin/ravana-net /usr/local/bin/ravana-net-gui || true
+chmod +x /usr/local/bin/ravana-update /usr/local/bin/ravana-update-gui /usr/local/bin/ravana-net /usr/local/bin/ravana-net-gui /etc/NetworkManager/dispatcher.d/99-ravana-net || true
 printf '1.0.0\n' > /etc/ravana-version
-for unit in NetworkManager.service sddm.service earlyoom.service zramswap.service tuned.service tuned-ppd.service irqbalance.service apt-daily.timer ravana-os-update.timer ravana-net-boost.service plocate-updatedb.timer; do
+for unit in NetworkManager.service sddm.service earlyoom.service zramswap.service tuned.service tuned-ppd.service irqbalance.service apt-daily.timer ravana-os-update.timer ravana-net-boost.service fstrim.timer plocate-updatedb.timer; do
     if systemctl list-unit-files "$unit" --no-legend 2>/dev/null | grep -q .; then
         systemctl enable "$unit" || true
     fi

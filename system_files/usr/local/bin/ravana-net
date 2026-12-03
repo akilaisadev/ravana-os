@@ -16,10 +16,10 @@ GAMING_SYSCTL = Path("/etc/sysctl.d/99-ravana-gaming-net.conf")
 MEETING_SYSCTL = Path("/etc/sysctl.d/99-ravana-meeting-net.conf")
 
 DNS_PROFILES = {
-    "auto": ("Auto (Router / ISP)", []),
-    "cloudflare": ("Cloudflare 1.1.1.1 (Lowest Ping)", ["1.1.1.1", "1.0.0.1"]),
-    "quad9": ("Quad9 9.9.9.9 (Private + Fast)", ["9.9.9.9", "149.112.112.112"]),
-    "google": ("Google 8.8.8.8", ["8.8.8.8", "8.8.4.4"]),
+    "auto": ("Auto (Router / ISP)", [], []),
+    "cloudflare": ("Cloudflare 1.1.1.1 (Lowest Ping)", ["1.1.1.1", "1.0.0.1"], ["2606:4700:4700::1111", "2606:4700:4700::1001"]),
+    "quad9": ("Quad9 9.9.9.9 (Private + Fast)", ["9.9.9.9", "149.112.112.112"], ["2620:fe::fe", "2620:fe::9"]),
+    "google": ("Google 8.8.8.8", ["8.8.8.8", "8.8.4.4"], ["2001:4860:4860::8888", "2001:4860:4860::8844"]),
 }
 
 GAMING_SYSCTL_CONTENT = """# Active only when Ravana Gaming Ping Booster is enabled
@@ -124,9 +124,9 @@ def iface_details(iface: str) -> dict:
     qdisc = "default"
     if shutil.which("tc"):
         tc_res = subprocess.run(["tc", "qdisc", "show", "dev", iface], capture_output=True, text=True)
-        m = re.search(r"qdisc\s+(\S+)\s+\d+:\s+root", tc_res.stdout)
+        m = re.search(r"qdisc\s+(\S+)\s+\d+:\s+root([^\n]*)", tc_res.stdout)
         if m:
-            qdisc = m.group(1)
+            qdisc = "cake (diffserv4)" if (m.group(1) == "cake" and "diffserv4" in m.group(2)) else m.group(1)
     return {
         "name": iface,
         "type": "wifi" if is_wifi else "ethernet",
@@ -231,7 +231,7 @@ def apply_profiles(gaming_boost: bool, meeting_stabilizer: bool) -> list[str]:
     return notes
 
 
-def apply_dns_profile(mode: str) -> str:
+def apply_dns_profile(mode: str, skip_unchanged: bool = False) -> str:
     if mode not in DNS_PROFILES:
         raise ValueError(f"Unknown DNS mode: {mode}")
     if not shutil.which("nmcli"):
@@ -241,25 +241,46 @@ def apply_dns_profile(mode: str) -> str:
         capture_output=True,
         text=True,
     )
-    active_cons = [line.split(":", 1)[0] for line in res.stdout.splitlines() if ":" in line and not line.startswith("lo:")]
-    _, servers = DNS_PROFILES[mode]
-    for con in active_cons:
-        if servers:
-            subprocess.run(
-                ["nmcli", "connection", "modify", con, "ipv4.dns", " ".join(servers), "ipv4.ignore-auto-dns", "yes"],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
+    active_pairs = [
+        tuple(line.split(":", 1))
+        for line in res.stdout.splitlines()
+        if ":" in line and not line.endswith(":lo") and not line.startswith("lo:")
+    ]
+    label, v4_servers, v6_servers = DNS_PROFILES[mode]
+    want_v4 = ",".join(v4_servers)
+    want_v6 = ",".join(v6_servers)
+    changed: list[str] = []
+    for con, dev in active_pairs:
+        if skip_unchanged:
+            cur = subprocess.run(
+                ["nmcli", "-g", "ipv4.dns,ipv6.dns,ipv4.ignore-auto-dns", "connection", "show", con],
+                capture_output=True,
+                text=True,
+            ).stdout.splitlines()
+            if len(cur) >= 3 and cur[0].strip() == want_v4 and cur[1].strip() == want_v6 and cur[2].strip() == ("yes" if v4_servers else "no"):
+                continue
+        if v4_servers:
+            mod_args = [
+                "nmcli", "connection", "modify", con,
+                "ipv4.dns", " ".join(v4_servers), "ipv4.ignore-auto-dns", "yes",
+                "ipv6.dns", " ".join(v6_servers), "ipv6.ignore-auto-dns", "yes",
+            ]
         else:
-            subprocess.run(
-                ["nmcli", "connection", "modify", con, "ipv4.dns", "", "ipv4.ignore-auto-dns", "no"],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-        subprocess.run(["nmcli", "connection", "up", con], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    if not active_cons:
-        return f"Saved DNS mode ({DNS_PROFILES[mode][0]}) for next connection."
-    return f"Applied {DNS_PROFILES[mode][0]} on {', '.join(active_cons)}."
+            mod_args = [
+                "nmcli", "connection", "modify", con,
+                "ipv4.dns", "", "ipv4.ignore-auto-dns", "no",
+                "ipv6.dns", "", "ipv6.ignore-auto-dns", "no",
+            ]
+        subprocess.run(mod_args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        reapply = subprocess.run(["nmcli", "device", "reapply", dev], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if reapply.returncode != 0:
+            subprocess.run(["nmcli", "connection", "up", con], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        changed.append(con)
+    if not active_pairs:
+        return f"Saved DNS mode ({label}) for next connection."
+    if not changed:
+        return f"{label} already active."
+    return f"Applied {label} on {', '.join(changed)}."
 
 
 def build_snapshot(with_ping: bool = False) -> dict:
@@ -327,6 +348,8 @@ def main() -> int:
             return 1
         cfg = read_config()
         apply_profiles(cfg["gaming_boost"], cfg["meeting_stabilizer"])
+        if cfg["dns_mode"] != "auto":
+            apply_dns_profile(cfg["dns_mode"], skip_unchanged=True)
         return 0
 
     if args.boost:

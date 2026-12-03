@@ -12,6 +12,7 @@ trap 'rm -rf "$STAGE"' EXIT
 
 mkdir -p "$OUT_DIR" "$STAGE/DEBIAN" "$STAGE/usr/share/ravana-os/defaults"
 cp -a "$REPO/system_files/." "$STAGE/"
+find "$STAGE" -type d -name '__pycache__' -exec rm -rf {} +
 
 # Move files owned by upstream packages so dpkg installs cleanly without conflict
 for f in etc/default/zramswap etc/default/earlyoom; do
@@ -22,7 +23,8 @@ done
 
 printf '%s\n' "$VERSION" > "$STAGE/etc/ravana-version"
 chmod +x "$STAGE/usr/local/bin/ravana-update" "$STAGE/usr/local/bin/ravana-update-gui" \
-    "$STAGE/usr/local/bin/ravana-net" "$STAGE/usr/local/bin/ravana-net-gui" "$STAGE/etc/profile.d/"*.sh
+    "$STAGE/usr/local/bin/ravana-net" "$STAGE/usr/local/bin/ravana-net-gui" \
+    "$STAGE/etc/NetworkManager/dispatcher.d/99-ravana-net" "$STAGE/etc/profile.d/"*.sh
 
 # Build Depends (required desktop/system/updater runtime) and Recommends (user/dev apps)
 ALL_PKGS="$(grep -hvE '^\s*(#|$)' \
@@ -98,7 +100,7 @@ if [ -d /run/systemd/system ]; then
     if [ ! -f /etc/ravana-update-paused ]; then
         systemctl enable --now apt-daily.timer ravana-os-update.timer >/dev/null 2>&1 || true
     fi
-    systemctl enable --now ravana-net-boost.service >/dev/null 2>&1 || true
+    systemctl enable --now ravana-net-boost.service fstrim.timer >/dev/null 2>&1 || true
     sysctl --system >/dev/null 2>&1 || true
     udevadm control --reload >/dev/null 2>&1 || true
 fi

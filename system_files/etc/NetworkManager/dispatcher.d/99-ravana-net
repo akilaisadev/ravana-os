@@ -1,0 +1,10 @@
+#!/bin/sh
+# Re-apply Ravana OS Gaming Ping Booster, Meeting Call Stabilizer, and DNS profile
+# cleanly when interfaces connect, switch Wi-Fi <-> Ethernet, or resume from sleep.
+case "${2:-}" in
+    up|vpn-up|connectivity-change)
+        [ "${1:-}" = "lo" ] && exit 0
+        exec /usr/local/bin/ravana-net --apply-saved
+        ;;
+esac
+exit 0

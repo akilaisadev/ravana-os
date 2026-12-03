@@ -1,3 +1,5 @@
-# Ravana OS: Laptop battery optimizations (PCIe runtime PM & audio powersave on battery)
+# Ravana OS: Laptop battery optimizations & low-latency SSD/NVMe I/O scheduling
 ACTION=="change", SUBSYSTEM=="power_supply", ENV{POWER_SUPPLY_ONLINE}=="0", RUN+="/bin/sh -c 'echo 1 > /sys/module/snd_hda_intel/parameters/power_save 2>/dev/null || true'"
 ACTION=="change", SUBSYSTEM=="power_supply", ENV{POWER_SUPPLY_ONLINE}=="1", RUN+="/bin/sh -c 'echo 0 > /sys/module/snd_hda_intel/parameters/power_save 2>/dev/null || true'"
+ACTION=="add|change", KERNEL=="nvme[0-9]*n[0-9]*", ATTR{queue/scheduler}="none"
+ACTION=="add|change", KERNEL=="sd[a-z]|mmcblk[0-9]*", ATTR{queue/rotational}=="0", ATTR{queue/scheduler}="mq-deadline"
