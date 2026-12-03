@@ -231,7 +231,7 @@ fi
 chroot "$CHROOT" /usr/sbin/update-grub || true
 EOF
 
-    cat > /usr/share/calamares/helpers/calamares-sources-final <<'EOF'
+    cat > /usr/share/calamares/helpers/calamares-sources-final <<'HELPER_EOF'
 #!/bin/sh
 set -eu
 
@@ -239,7 +239,7 @@ CHROOT=$(mount | grep ' proc ' | grep calamares | awk '{print $3}' | sed -e 's#/
 RELEASE="trixie"
 [ -n "$CHROOT" ] || exit 1
 
-cat <<EOF > "$CHROOT/etc/apt/sources.list"
+cat <<SOURCES_EOF > "$CHROOT/etc/apt/sources.list"
 # Ravana OS (Debian 13 Trixie base repositories)
 deb http://deb.debian.org/debian $RELEASE main contrib non-free non-free-firmware
 deb-src http://deb.debian.org/debian $RELEASE main contrib non-free non-free-firmware
@@ -252,7 +252,7 @@ deb-src http://security.debian.org/debian-security/ $RELEASE-security main contr
 
 deb http://deb.debian.org/debian $RELEASE-backports main contrib non-free non-free-firmware
 deb-src http://deb.debian.org/debian $RELEASE-backports main contrib non-free non-free-firmware
-EOF
+SOURCES_EOF
 
 # Remove live-only installer shortcuts from the installed desktop & app menu
 rm -f "$CHROOT"/home/*/Desktop/install-ravana.desktop \
@@ -260,7 +260,7 @@ rm -f "$CHROOT"/home/*/Desktop/install-ravana.desktop \
       "$CHROOT"/usr/share/applications/install-ravana.desktop \
       "$CHROOT"/usr/share/applications/calamares-install-debian.desktop || true
 exit 0
-EOF
+HELPER_EOF
 
     chmod 0755 \
         /usr/share/calamares/helpers/calamares-sources-media \
