@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=Network & Ping Booster
-GenericName=Network Optimizer & Gaming Ping Booster
-Comment=Manage TCP BBR speeds, fast DNS, and low-jitter Gaming Ping Booster
+Name=Network, Calls & Ping Booster
+GenericName=Network Optimizer, Meeting Stabilizer & Gaming Ping Booster
+Comment=Manage TCP BBR speeds, Zoom/Meet/Teams call QoS stabilizer, DNS, and Gaming Ping Booster
 Exec=/usr/local/bin/ravana-net-gui
 Icon=ravana-os
 Terminal=false
 Categories=System;Settings;Network;
-Keywords=network;ping;gaming;latency;dns;bbr;booster;speed;
+Keywords=network;ping;gaming;latency;dns;bbr;booster;speed;zoom;meet;teams;calls;qos;
 StartupWMClass=ravana-net-gui

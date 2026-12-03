@@ -28,7 +28,7 @@ chmod +x "$STAGE/usr/local/bin/ravana-update" "$STAGE/usr/local/bin/ravana-updat
 ALL_PKGS="$(grep -hvE '^\s*(#|$)' \
     "$REPO/live_build/config/package-lists/10-desktop-ui.list.chroot" \
     "$REPO/live_build/config/package-lists/20-dev-perf.list.chroot")"
-OPT_RE='^(firefox-esr|kate|gwenview|kde-spectacle|git|build-essential|neovim|tmux|ripgrep|fd-find|fzf|bat|btop|fastfetch|python3-pip|python3-venv|nodejs|npm|podman|buildah|uidmap|passt|slirp4netns|catatonit|containers-storage|flatpak|gamemode|mangohud|ethtool|iw|iputils-ping)$'
+OPT_RE='^(firefox-esr|kate|gwenview|kde-spectacle|git|build-essential|neovim|tmux|ripgrep|fd-find|fzf|bat|btop|fastfetch|python3-pip|python3-venv|nodejs|npm|podman|buildah|uidmap|passt|slirp4netns|catatonit|containers-storage|flatpak|gamemode|mangohud|ethtool|iw|iputils-ping|nftables)$'
 DEPS="$(printf '%s\n' "$ALL_PKGS" | grep -vE "$OPT_RE" | paste -sd ',' - | sed 's/,/, /g')"
 RECS="$(printf '%s\n' "$ALL_PKGS" | grep -E "$OPT_RE" | paste -sd ',' - | sed 's/,/, /g')"
 

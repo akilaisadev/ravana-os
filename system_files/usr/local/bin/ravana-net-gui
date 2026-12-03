@@ -106,6 +106,23 @@ QLabel#BadgeBalanced {
     font-weight: 600;
     font-size: 12px;
 }
+QLabel#BadgeMeeting {
+    background-color: #122B39;
+    color: #38BDF8;
+    border: 1px solid #1E4E68;
+    border-radius: 10px;
+    padding: 4px 12px;
+    font-weight: 600;
+    font-size: 12px;
+}
+QPushButton#MeetingBtn {
+    background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0EA5E9, stop:1 #0284C7);
+    color: #FFFFFF;
+    border: 1px solid #38BDF8;
+}
+QPushButton#MeetingBtn:hover {
+    background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #38BDF8, stop:1 #0EA5E9);
+}
 QPushButton {
     background-color: #212432;
     color: #F5F5F7;
@@ -264,7 +281,34 @@ class RavanaNetworkCenter(QMainWindow):
         b_lay.addWidget(b_desc)
         bl.addWidget(boost_card)
 
-        # 2. Fast DNS Card
+        # 2. Meeting & Call Stabilizer Card (Zoom, Google Meet, Teams, Discord, WebRTC)
+        meet_card = GlassCard()
+        m_lay = QVBoxLayout(meet_card)
+        m_lay.setContentsMargins(16, 14, 16, 14)
+        m_lay.setSpacing(8)
+        mh = QHBoxLayout()
+        m_title = QLabel("Meeting & Call Net Stabilizer")
+        m_title.setObjectName("SectionTitle")
+        self.meet_state_lbl = QLabel("Off — All traffic shares equal priority")
+        self.meet_state_lbl.setObjectName("Muted")
+        self.btn_meeting = QPushButton("Enable Call Stabilizer")
+        self.btn_meeting.setObjectName("MeetingBtn")
+        self.btn_meeting.clicked.connect(self.toggle_meeting)
+        mh.addWidget(m_title)
+        mh.addSpacing(8)
+        mh.addWidget(self.meet_state_lbl, 1)
+        mh.addWidget(self.btn_meeting)
+        m_lay.addLayout(mh)
+        m_desc = QLabel(
+            "Prioritizes Zoom, Google Meet, Microsoft Teams, Discord & WebRTC voice/video streams while auto-yielding "
+            "heavy (>10 MiB) background downloads to CAKE Bulk priority so calls never lag or freeze."
+        )
+        m_desc.setObjectName("Muted")
+        m_desc.setWordWrap(True)
+        m_lay.addWidget(m_desc)
+        bl.addWidget(meet_card)
+
+        # 3. Fast DNS Card
         dns_card = GlassCard()
         dl = QVBoxLayout(dns_card)
         dl.setContentsMargins(16, 14, 16, 14)
@@ -335,7 +379,7 @@ class RavanaNetworkCenter(QMainWindow):
 
     def set_busy(self, busy: bool) -> None:
         self.busy = busy
-        for b in (self.btn_ping, self.btn_boost, self.btn_dns):
+        for b in (self.btn_ping, self.btn_boost, self.btn_meeting, self.btn_dns):
             b.setEnabled(not busy)
 
     def run_async(self, args: list[str], privileged: bool, initial: bool = False) -> None:
@@ -405,9 +449,14 @@ class RavanaNetworkCenter(QMainWindow):
         cur = bool(self.snap.get("gaming_boost", False))
         self.run_async(["--boost", "off" if cur else "on"], privileged=True)
 
+    def toggle_meeting(self) -> None:
+        cur = bool(self.snap.get("meeting_stabilizer", False))
+        self.run_async(["--meeting", "off" if cur else "on"], privileged=True)
+
     def apply_snapshot(self, s: dict) -> None:
         self.snap = s
         boost = bool(s.get("gaming_boost", False))
+        meeting = bool(s.get("meeting_stabilizer", False))
         cc = str(s.get("congestion_control", "cubic")).upper()
         qd = str(s.get("active_qdisc", s.get("default_qdisc", "fq")))
         iface = str(s.get("active_iface", "none"))
@@ -419,16 +468,33 @@ class RavanaNetworkCenter(QMainWindow):
         self.val_ping.setText(f"{s['ping_ms']} ms" if s.get("ping_ms") is not None else "—")
         self.val_jitter.setText(f"{s['jitter_ms']} ms" if s.get("jitter_ms") is not None else "—")
 
-        if boost:
+        if boost and meeting:
+            self.mode_badge.setText("Game + Call Boost ON")
+            self.mode_badge.setObjectName("BadgeBoost")
+        elif boost:
             self.mode_badge.setText("Ping Booster ON")
             self.mode_badge.setObjectName("BadgeBoost")
-            self.boost_state_lbl.setText("Active — Low-jitter CAKE / FQ-CoDel + Low-Latency TCP")
-            self.btn_boost.setText("Disable Ping Booster")
+        elif meeting:
+            self.mode_badge.setText("Call Stabilizer ON")
+            self.mode_badge.setObjectName("BadgeMeeting")
         else:
             self.mode_badge.setText("High-Speed Mode")
             self.mode_badge.setObjectName("BadgeBalanced")
+
+        if boost:
+            self.boost_state_lbl.setText("Active — Low-jitter CAKE / FQ-CoDel + Low-Latency TCP")
+            self.btn_boost.setText("Disable Ping Booster")
+        else:
             self.boost_state_lbl.setText("Off — Balanced high-throughput TCP BBR + FQ pacing")
             self.btn_boost.setText("Enable Ping Booster")
+
+        if meeting:
+            self.meet_state_lbl.setText("Active — Zoom / Meet / Teams prioritized over background downloads")
+            self.btn_meeting.setText("Disable Call Stabilizer")
+        else:
+            self.meet_state_lbl.setText("Off — All traffic shares equal priority")
+            self.btn_meeting.setText("Enable Call Stabilizer")
+
         self.mode_badge.style().unpolish(self.mode_badge)
         self.mode_badge.style().polish(self.mode_badge)
 

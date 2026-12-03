@@ -34,3 +34,4 @@ mesa-vulkan-drivers
 ethtool
 iw
 iputils-ping
+nftables

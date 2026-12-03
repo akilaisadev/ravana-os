@@ -13,6 +13,7 @@ from pathlib import Path
 
 CONFIG_FILE = Path("/etc/ravana-net.json")
 GAMING_SYSCTL = Path("/etc/sysctl.d/99-ravana-gaming-net.conf")
+MEETING_SYSCTL = Path("/etc/sysctl.d/99-ravana-meeting-net.conf")
 
 DNS_PROFILES = {
     "auto": ("Auto (Router / ISP)", []),
@@ -28,9 +29,34 @@ net.core.busy_read = 50
 net.core.busy_poll = 50
 """
 
+MEETING_SYSCTL_CONTENT = """# Active when Ravana Meeting & Call Stabilizer is enabled
+net.netfilter.nf_conntrack_acct = 1
+net.ipv4.tcp_notsent_lowat = 16384
+"""
+
+MEETING_NFT_RULESET = """table inet ravana_meeting_qos
+delete table inet ravana_meeting_qos
+table inet ravana_meeting_qos {
+    chain postrouting {
+        type filter hook postrouting priority mangle; policy accept;
+        # Prioritize DNS + Zoom, Google Meet, Microsoft Teams, Discord, WebRTC/STUN media
+        udp dport { 53, 3478-3497, 8801-8810, 19302-19309, 50000-50059 } ip dscp set ef
+        udp dport { 53, 3478-3497, 8801-8810, 19302-19309, 50000-50059 } ip6 dscp set ef
+        udp sport { 3478-3497, 8801-8810, 19302-19309, 50000-50059 } ip dscp set ef
+        udp sport { 3478-3497, 8801-8810, 19302-19309, 50000-50059 } ip6 dscp set ef
+        # Prioritize browser QUIC/WebRTC real-time video frames
+        udp dport 443 meta length < 1200 ip dscp set af41
+        udp dport 443 meta length < 1200 ip6 dscp set af41
+        # Auto-yield heavy (>10 MiB) background TCP downloads to CAKE Bulk tin while calls run
+        tcp dport != { 22, 8801-8810 } ct bytes > 10485760 ip dscp set cs1
+        tcp dport != { 22, 8801-8810 } ct bytes > 10485760 ip6 dscp set cs1
+    }
+}
+"""
+
 
 def read_config() -> dict:
-    default = {"gaming_boost": False, "dns_mode": "auto"}
+    default = {"gaming_boost": False, "meeting_stabilizer": False, "dns_mode": "auto"}
     if not CONFIG_FILE.exists():
         return default
     try:
@@ -38,6 +64,7 @@ def read_config() -> dict:
         if isinstance(data, dict):
             return {
                 "gaming_boost": bool(data.get("gaming_boost", False)),
+                "meeting_stabilizer": bool(data.get("meeting_stabilizer", False)),
                 "dns_mode": data.get("dns_mode", "auto") if data.get("dns_mode") in DNS_PROFILES else "auto",
             }
     except (json.JSONDecodeError, OSError):
@@ -129,30 +156,36 @@ def run_ping(target: str) -> tuple[float | None, float | None]:
         return None, None
 
 
-def apply_gaming_boost(enabled: bool) -> list[str]:
+def _apply_nft_meeting_qos(enabled: bool) -> bool:
+    if not shutil.which("nft"):
+        return False
+    if enabled:
+        for mod in ("nf_tables", "nf_conntrack"):
+            subprocess.run(["modprobe", mod], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        res = subprocess.run(["nft", "-f", "-"], input=MEETING_NFT_RULESET, capture_output=True, text=True)
+        return res.returncode == 0
+    subprocess.run(
+        ["nft", "delete", "table", "inet", "ravana_meeting_qos"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    return True
+
+
+def apply_profiles(gaming_boost: bool, meeting_stabilizer: bool) -> list[str]:
     notes: list[str] = []
     iface, _ = default_route_info()
+    low_jitter_needed = gaming_boost or meeting_stabilizer
 
-    if enabled:
+    if low_jitter_needed:
         for mod in ("sch_cake", "sch_fq_codel", "tcp_bbr"):
             subprocess.run(["modprobe", mod], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    if gaming_boost:
         GAMING_SYSCTL.parent.mkdir(parents=True, exist_ok=True)
         GAMING_SYSCTL.write_text(GAMING_SYSCTL_CONTENT, encoding="utf-8")
         for kv in ("net.ipv4.tcp_low_latency=1", "net.ipv4.tcp_autocorking=0", "net.core.busy_read=50", "net.core.busy_poll=50"):
             subprocess.run(["sysctl", "-w", kv], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-        if iface and shutil.which("tc"):
-            for qdisc_args in (["cake", "besteffort"], ["fq_codel"], ["fq"]):
-                res = subprocess.run(["tc", "qdisc", "replace", "dev", iface, "root", *qdisc_args], capture_output=True, text=True)
-                if res.returncode == 0:
-                    notes.append(f"Active qdisc on {iface}: {qdisc_args[0]}")
-                    break
-        if iface and Path(f"/sys/class/net/{iface}/wireless").exists() and shutil.which("iw"):
-            subprocess.run(["iw", "dev", iface, "set", "power_save", "off"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            notes.append(f"Wi-Fi power save disabled on {iface}")
-        elif iface and shutil.which("ethtool"):
-            subprocess.run(["ethtool", "--set-eee", iface, "eee", "off"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            notes.append(f"Ethernet EEE low-latency enabled on {iface}")
         if shutil.which("tuned-adm"):
             subprocess.run(["tuned-adm", "profile", "network-latency"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             notes.append("Tuned profile set to network-latency")
@@ -160,13 +193,40 @@ def apply_gaming_boost(enabled: bool) -> list[str]:
         GAMING_SYSCTL.unlink(missing_ok=True)
         for kv in ("net.ipv4.tcp_low_latency=0", "net.ipv4.tcp_autocorking=1", "net.core.busy_read=0", "net.core.busy_poll=0"):
             subprocess.run(["sysctl", "-w", kv], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        if iface and shutil.which("tc"):
-            res = subprocess.run(["tc", "qdisc", "replace", "dev", iface, "root", "fq"], capture_output=True, text=True)
-            if res.returncode == 0:
-                notes.append(f"Restored fq BBR pacing on {iface}")
         if shutil.which("tuned-adm"):
             subprocess.run(["tuned-adm", "auto_profile"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            notes.append("Restored adaptive tuned profile")
+
+    if meeting_stabilizer:
+        MEETING_SYSCTL.parent.mkdir(parents=True, exist_ok=True)
+        MEETING_SYSCTL.write_text(MEETING_SYSCTL_CONTENT, encoding="utf-8")
+        for kv in ("net.netfilter.nf_conntrack_acct=1", "net.ipv4.tcp_notsent_lowat=16384"):
+            subprocess.run(["sysctl", "-w", kv], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if _apply_nft_meeting_qos(True):
+            notes.append("Call QoS active: Zoom/Meet/Teams/WebRTC prioritized over >10 MiB background downloads")
+    else:
+        MEETING_SYSCTL.unlink(missing_ok=True)
+        _apply_nft_meeting_qos(False)
+
+    if iface and shutil.which("tc"):
+        if meeting_stabilizer:
+            qdisc_plan = (["cake", "diffserv4"], ["cake", "besteffort"], ["fq_codel"], ["fq"])
+        elif gaming_boost:
+            qdisc_plan = (["cake", "besteffort"], ["fq_codel"], ["fq"])
+        else:
+            qdisc_plan = (["fq"],)
+        for qdisc_args in qdisc_plan:
+            res = subprocess.run(["tc", "qdisc", "replace", "dev", iface, "root", *qdisc_args], capture_output=True, text=True)
+            if res.returncode == 0:
+                notes.append(f"Active qdisc on {iface}: {' '.join(qdisc_args)}")
+                break
+
+    if low_jitter_needed:
+        if iface and Path(f"/sys/class/net/{iface}/wireless").exists() and shutil.which("iw"):
+            subprocess.run(["iw", "dev", iface, "set", "power_save", "off"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            notes.append(f"Wi-Fi power save disabled on {iface}")
+        elif iface and shutil.which("ethtool"):
+            subprocess.run(["ethtool", "--set-eee", iface, "eee", "off"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            notes.append(f"Ethernet EEE low-latency enabled on {iface}")
 
     return notes
 
@@ -212,6 +272,7 @@ def build_snapshot(with_ping: bool = False) -> dict:
 
     snap = {
         "gaming_boost": bool(cfg["gaming_boost"]),
+        "meeting_stabilizer": bool(cfg["meeting_stabilizer"]),
         "dns_mode": cfg["dns_mode"],
         "dns_label": DNS_PROFILES[cfg["dns_mode"]][0],
         "congestion_control": cc,
@@ -244,10 +305,11 @@ def main() -> int:
     if len(sys.argv) == 1 and (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")) and Path("/usr/local/bin/ravana-net-gui").exists():
         os.execvp("/usr/local/bin/ravana-net-gui", ["/usr/local/bin/ravana-net-gui"])
 
-    parser = argparse.ArgumentParser(description="Ravana OS Network Optimizer & Gaming Ping Booster")
+    parser = argparse.ArgumentParser(description="Ravana OS Network Optimizer, Call Stabilizer & Gaming Ping Booster")
     parser.add_argument("--status-json", action="store_true", help="Print network & ping booster status JSON")
     parser.add_argument("--ping-test", action="store_true", help="Run live ping/jitter benchmark and print JSON")
     parser.add_argument("--boost", choices=("on", "off"), help="Toggle Gaming Ping Booster")
+    parser.add_argument("--meeting", choices=("on", "off"), help="Toggle Meeting & Call Net Stabilizer")
     parser.add_argument("--dns", choices=list(DNS_PROFILES.keys()), help="Set low-latency DNS profile")
     parser.add_argument("--apply-saved", action="store_true", help="Apply saved profile at boot")
     args = parser.parse_args()
@@ -264,7 +326,7 @@ def main() -> int:
         if os.geteuid() != 0:
             return 1
         cfg = read_config()
-        apply_gaming_boost(cfg["gaming_boost"])
+        apply_profiles(cfg["gaming_boost"], cfg["meeting_stabilizer"])
         return 0
 
     if args.boost:
@@ -273,9 +335,21 @@ def main() -> int:
         enabled = args.boost == "on"
         cfg["gaming_boost"] = enabled
         write_config(cfg)
-        notes = apply_gaming_boost(enabled)
+        notes = apply_profiles(cfg["gaming_boost"], cfg["meeting_stabilizer"])
         snap = build_snapshot(with_ping=False)
         snap["message"] = "; ".join(notes) if notes else ("Gaming Ping Booster enabled." if enabled else "Balanced high-speed mode active.")
+        print(json.dumps(snap), flush=True)
+        return 0
+
+    if args.meeting:
+        ensure_root(sys.argv[1:])
+        cfg = read_config()
+        enabled = args.meeting == "on"
+        cfg["meeting_stabilizer"] = enabled
+        write_config(cfg)
+        notes = apply_profiles(cfg["gaming_boost"], cfg["meeting_stabilizer"])
+        snap = build_snapshot(with_ping=False)
+        snap["message"] = "; ".join(notes) if notes else ("Meeting & Call Stabilizer enabled." if enabled else "Meeting & Call Stabilizer disabled.")
         print(json.dumps(snap), flush=True)
         return 0
 
@@ -291,11 +365,12 @@ def main() -> int:
         return 0
 
     snap = build_snapshot(with_ping=True)
-    print(f"=== Ravana OS Network & Ping Booster ===")
-    print(f"  * Interface       : {snap['active_iface']} ({snap['link_speed']})")
-    print(f"  * Congestion/Qdisc: {snap['congestion_control']} / {snap['active_qdisc']}")
-    print(f"  * Gaming Booster  : {'ON (low-latency)' if snap['gaming_boost'] else 'OFF (high-throughput)'}")
-    print(f"  * DNS Profile     : {snap['dns_label']}")
+    print("=== Ravana OS Network, Call Stabilizer & Ping Booster ===")
+    print(f"  * Interface         : {snap['active_iface']} ({snap['link_speed']})")
+    print(f"  * Congestion/Qdisc  : {snap['congestion_control']} / {snap['active_qdisc']}")
+    print(f"  * Meeting Stabilizer: {'ON (Zoom/Meet/Teams priority)' if snap['meeting_stabilizer'] else 'OFF'}")
+    print(f"  * Gaming Booster    : {'ON (low-latency)' if snap['gaming_boost'] else 'OFF (high-throughput)'}")
+    print(f"  * DNS Profile       : {snap['dns_label']}")
     if snap["ping_ms"] is not None:
         print(f"  * Latency/Jitter  : {snap['ping_ms']} ms avg / {snap['jitter_ms']} ms jitter")
     return 0

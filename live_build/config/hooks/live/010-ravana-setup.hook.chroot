@@ -95,12 +95,22 @@ fi
 
 # Put "Install Ravana OS" Calamares launcher on live desktop and app menu
 mkdir -p /etc/skel/Desktop
-for desktop_file in /usr/share/applications/install-debian.desktop /usr/share/applications/calamares.desktop; do
+for desktop_file in /usr/share/applications/calamares-install-debian.desktop /usr/share/applications/install-debian.desktop /usr/share/applications/calamares.desktop; do
     if [ -f "$desktop_file" ]; then
         cp "$desktop_file" /usr/share/applications/install-ravana.desktop
-        sed -i 's|^Name=.*|Name=Install Ravana OS|; s|^Icon=.*|Icon=ravana-os|' /usr/share/applications/install-ravana.desktop
+        sed -i \
+            -e 's|^Name=.*|Name=Install Ravana OS|' \
+            -e 's|^GenericName=.*|GenericName=System Installer|' \
+            -e 's|^Comment=.*|Comment=Install Ravana OS 1.0 to disk|' \
+            -e 's|^Icon=.*|Icon=ravana-os|' \
+            /usr/share/applications/install-ravana.desktop
         cp /usr/share/applications/install-ravana.desktop /etc/skel/Desktop/install-ravana.desktop
-        chmod +x /etc/skel/Desktop/install-ravana.desktop
+        chmod +x /etc/skel/Desktop/install-ravana.desktop /usr/share/applications/install-ravana.desktop
+        if [ "$desktop_file" = "/usr/share/applications/calamares-install-debian.desktop" ]; then
+            grep -q '^NoDisplay=' "$desktop_file" \
+                && sed -i 's|^NoDisplay=.*|NoDisplay=true|' "$desktop_file" \
+                || printf 'NoDisplay=true\n' >> "$desktop_file"
+        fi
         break
     fi
 done
@@ -132,7 +142,130 @@ if [ -d "$CAL_DIR" ]; then
     fi
 fi
 if [ -f /etc/calamares/modules/bootloader.conf ]; then
-    sed -i -E 's|^efiBootloaderId:.*|efiBootloaderId: "ravana"|' /etc/calamares/modules/bootloader.conf || true
+    sed -i -E 's|^#?[[:space:]]*efiBootloaderId:.*|efiBootloaderId: "ravana"|' /etc/calamares/modules/bootloader.conf || true
+fi
+
+# Make Calamares offline-safe across UEFI, Secure Boot, Legacy BIOS, LUKS, and dual-boot PCs
+if [ -f /etc/calamares/modules/packages.conf ]; then
+    cat > /etc/calamares/modules/packages.conf <<'EOF'
+backend: apt
+
+operations:
+  - try_remove:
+      - 'live-boot'
+      - 'live-config'
+      - 'live-config-systemd'
+      - 'live-tools'
+      - 'calamares-settings-debian'
+      - 'calamares'
+EOF
+fi
+
+if [ -d /usr/share/calamares/helpers ]; then
+    cat > /usr/share/calamares/helpers/calamares-sources-media <<'EOF'
+#!/bin/sh
+set -eu
+
+CHROOT=$(mount | grep ' proc ' | grep calamares | awk '{print $3}' | sed -e 's#/proc##g' | head -n 1)
+KNOWN_MEDIUM_PATHS="/run/live/medium /run/initramfs/live"
+RELEASE="trixie"
+MEDIUM_PATH=""
+
+for path in $KNOWN_MEDIUM_PATHS; do
+    if mountpoint -q "$path" 2>/dev/null; then
+        MEDIUM_PATH="$path"
+        break
+    fi
+done
+
+if [ "${1:-}" = "-u" ]; then
+    if [ -n "$MEDIUM_PATH" ] && [ -n "$CHROOT" ] && mountpoint -q "$CHROOT/$MEDIUM_PATH" 2>/dev/null; then
+        umount "$CHROOT/$MEDIUM_PATH" || true
+    fi
+    if [ -n "$CHROOT" ]; then
+        rm -f "$CHROOT/etc/apt/sources.list.d/debian-live-media.list"
+    fi
+    exit 0
+fi
+
+# Offline SquashFS ISOs without an on-disc /dists APT pool skip file: repo setup cleanly
+if [ -n "$CHROOT" ] && [ -n "$MEDIUM_PATH" ] && [ -d "$MEDIUM_PATH/dists/$RELEASE" ]; then
+    rm -f "$CHROOT/etc/apt/sources.list.d/base.list"
+    mkdir -p "$CHROOT/$MEDIUM_PATH"
+    mount --bind "$MEDIUM_PATH" "$CHROOT/$MEDIUM_PATH"
+    echo "deb [trusted=yes] file:$MEDIUM_PATH $RELEASE main" > "$CHROOT/etc/apt/sources.list.d/debian-live-media.list"
+    chroot "$CHROOT" apt-get update || true
+fi
+exit 0
+EOF
+
+    cat > /usr/share/calamares/helpers/calamares-bootloader-config <<'EOF'
+#!/bin/bash
+set -eu
+
+CHROOT=$(mount | grep ' proc ' | grep calamares | awk '{print $3}' | sed -e 's#/proc##g' | head -n 1)
+[ -n "$CHROOT" ] || exit 1
+
+if [ "$(mount | grep "$CHROOT " | cut -c -16)" = "/dev/mapper/luks" ]; then
+    mkdir -p "$CHROOT/etc/initramfs-tools/conf.d"
+    echo "UMASK=0077" > "$CHROOT/etc/initramfs-tools/conf.d/initramfs-permissions"
+    if ! chroot "$CHROOT" dpkg -s cryptsetup-initramfs >/dev/null 2>&1; then
+        DEBIAN_FRONTEND=noninteractive chroot "$CHROOT" apt-get -y install cryptsetup-initramfs cryptsetup keyutils
+    fi
+fi
+
+echo "Running Ravana offline bootloader-config..."
+if [ -d /sys/firmware/efi/efivars ]; then
+    if [ ! -d "$CHROOT/usr/lib/grub/x86_64-efi" ] || [ ! -x "$CHROOT/usr/sbin/grub-install" ]; then
+        DEBIAN_FRONTEND=noninteractive chroot "$CHROOT" apt-get -y install grub-efi-amd64 grub-efi-amd64-signed shim-signed
+    fi
+else
+    if [ ! -d "$CHROOT/usr/lib/grub/i386-pc" ] || [ ! -x "$CHROOT/usr/sbin/grub-install" ]; then
+        DEBIAN_FRONTEND=noninteractive chroot "$CHROOT" apt-get -y install grub-pc
+    fi
+fi
+
+if [ -f "$CHROOT/etc/default/grub" ]; then
+    sed -i 's/#GRUB_DISABLE_OS_PROBER=false/GRUB_DISABLE_OS_PROBER=false/g' "$CHROOT/etc/default/grub"
+fi
+chroot "$CHROOT" /usr/sbin/update-grub || true
+EOF
+
+    cat > /usr/share/calamares/helpers/calamares-sources-final <<'EOF'
+#!/bin/sh
+set -eu
+
+CHROOT=$(mount | grep ' proc ' | grep calamares | awk '{print $3}' | sed -e 's#/proc##g' | head -n 1)
+RELEASE="trixie"
+[ -n "$CHROOT" ] || exit 1
+
+cat <<EOF > "$CHROOT/etc/apt/sources.list"
+# Ravana OS (Debian 13 Trixie base repositories)
+deb http://deb.debian.org/debian $RELEASE main contrib non-free non-free-firmware
+deb-src http://deb.debian.org/debian $RELEASE main contrib non-free non-free-firmware
+
+deb http://deb.debian.org/debian $RELEASE-updates main contrib non-free non-free-firmware
+deb-src http://deb.debian.org/debian $RELEASE-updates main contrib non-free non-free-firmware
+
+deb http://security.debian.org/debian-security/ $RELEASE-security main contrib non-free non-free-firmware
+deb-src http://security.debian.org/debian-security/ $RELEASE-security main contrib non-free non-free-firmware
+
+deb http://deb.debian.org/debian $RELEASE-backports main contrib non-free non-free-firmware
+deb-src http://deb.debian.org/debian $RELEASE-backports main contrib non-free non-free-firmware
+EOF
+
+# Remove live-only installer shortcuts from the installed desktop & app menu
+rm -f "$CHROOT"/home/*/Desktop/install-ravana.desktop \
+      "$CHROOT"/etc/skel/Desktop/install-ravana.desktop \
+      "$CHROOT"/usr/share/applications/install-ravana.desktop \
+      "$CHROOT"/usr/share/applications/calamares-install-debian.desktop || true
+exit 0
+EOF
+
+    chmod 0755 \
+        /usr/share/calamares/helpers/calamares-sources-media \
+        /usr/share/calamares/helpers/calamares-bootloader-config \
+        /usr/share/calamares/helpers/calamares-sources-final
 fi
 
 # Add Flathub for optional post-install apps (Steam, etc.) without inflating offline ISO

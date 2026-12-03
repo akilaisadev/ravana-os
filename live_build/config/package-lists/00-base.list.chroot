@@ -27,18 +27,25 @@ rsync
 squashfs-tools
 unattended-upgrades
 
-# Filesystems and bootloaders (UEFI + BIOS + Btrfs + dual-boot)
+# Filesystems and bootloaders (UEFI + Secure Boot + BIOS + LUKS + Btrfs + dual-boot)
 btrfs-progs
 dosfstools
 e2fsprogs
+exfatprogs
+ntfs-3g
+nvme-cli
 cryptsetup
+cryptsetup-initramfs
+keyutils
 lvm2
 efibootmgr
 grub-efi-amd64
 grub-efi-amd64-bin
+grub-efi-amd64-signed
 grub-pc-bin
 os-prober
 shim-signed
+nftables
 
 # Offline graphical installer
 calamares
