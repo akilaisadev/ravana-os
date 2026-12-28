@@ -6,7 +6,7 @@ ShadowStrength=190
 ShadowColor=0,0,0
 
 [Style]
-MenuOpacity=88
+MenuOpacity=100
 ScrollBarAddLine=0
 ScrollBarSubLine=0
 SliderDrawTickMarks=false

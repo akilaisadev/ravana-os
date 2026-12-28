@@ -1,0 +1,15 @@
+#!/bin/sh
+# Live session only. It signs in without a password, so the password store has
+# nothing to open with and would ask to be set up on the first Wi-Fi connection.
+# Passwords typed here are gone after a restart either way.
+. /lib/live/config.sh
+home="/home/${LIVE_USERNAME:-user}"
+[ -e /var/lib/live/config/ravana-live ] && exit 0
+echo -n " ravana-live"
+if [ -d "$home" ]; then
+    mkdir -p "$home/.config"
+    printf '[Wallet]\nEnabled=false\nFirst Use=false\n' > "$home/.config/kwalletrc"
+    chown -R --reference="$home" "$home/.config"
+fi
+mkdir -p /var/lib/live/config
+touch /var/lib/live/config/ravana-live

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>Ravana OS</vendor>
+  <vendor_url>https://github.com/akilaisadev/ravana-os</vendor_url>
+  <action id="org.ravana.undo.manage">
+    <description>Go back to an earlier state of Ravana OS</description>
+    <message>Enter your password to save the system or go back to an earlier state.</message>
+    <icon_name>ravana-logo</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/bin/ravana-undo</annotate>
+  </action>
+</policyconfig>

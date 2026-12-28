@@ -7,20 +7,45 @@ if [ -f /etc/locale.gen ]; then
     locale-gen || true
 fi
 
+# Peach, the default browser. No fallback: an image without a browser must not be built.
+apt-get update
+apt-get install -y --no-install-recommends peach-browser
+update-alternatives --install /usr/bin/x-www-browser x-www-browser /usr/bin/peach-browser 200
+
+# A second, newer Linux for PCs the steady one doesn't know yet. The USB start menu picks it on
+# PCs from 2025 on, and the installer keeps whichever one started this PC (setup-kernel).
+# Not beside the NVIDIA driver, which only builds for the steady one.
+if ! dpkg -s nvidia-driver >/dev/null 2>&1; then
+    echo 'deb https://deb.debian.org/debian trixie-backports main contrib non-free non-free-firmware' > /etc/apt/sources.list.d/backports.list
+    apt-get update
+    newest="$(apt-cache madison linux-image-amd64 | awk -F'|' '$2 ~ /~bpo/ { gsub(/ /, "", $2); print $2; exit }')"
+    image="$(apt-cache show "linux-image-amd64=$newest" | sed -nE 's/^Depends:.*(linux-image-[0-9][^ ,]*-amd64).*/\1/p' | head -n 1)"
+    apt-get install -y --no-install-recommends -t trixie-backports "$image"
+    # New Wi-Fi and graphics chips also need newer firmware. Older chips use the same files.
+    # shellcheck disable=SC2046
+    apt-get install -y --no-install-recommends --only-upgrade -t trixie-backports \
+        $(dpkg-query -W -f='${db:Status-Status} ${source:Package} ${Package}\n' 'firmware-*' | awk '$1 == "installed" && $2 == "firmware-nonfree" { print $3 }')
+    test -f "/boot/vmlinuz-${image#linux-image-}"
+    # The small packages that make later updates follow this Linux, for installing without a connection
+    mkdir -p /usr/share/ravana-os/newest
+    printf '%s\n' "${image#linux-image-}" > /usr/share/ravana-os/newest/kernel
+    (cd /usr/share/ravana-os/newest && apt-get download "linux-image-amd64=$newest" "linux-modules-amd64=$newest" "linux-base-amd64=$newest")
+    rm -f /etc/apt/sources.list.d/backports.list
+fi
+
 # Symlink Debian-renamed CLI tools to standard names
 mkdir -p /usr/local/bin
 [ -x /usr/bin/batcat ] && ln -sf /usr/bin/batcat /usr/local/bin/bat
 [ -x /usr/bin/fdfind ] && ln -sf /usr/bin/fdfind /usr/local/bin/fd
 
-# Install starship prompt
-if ! command -v starship >/dev/null 2>&1; then
-    curl -fsSL https://starship.rs/install.sh | sh -s -- -y --bin-dir /usr/local/bin || true
-fi
+# Fresh installs start with the inbound firewall on (Network app, or `ravana-net --firewall off`)
+printf '{\n  "firewall": true,\n  "open_ports": []\n}\n' > /etc/ravana-net.json
+chmod 0644 /etc/ravana-net.json
 
 # Enable core, dev, RAM, battery, network, update-check, fast search, and display services
-chmod +x /usr/local/bin/ravana-update /usr/local/bin/ravana-update-gui /usr/local/bin/ravana-net /usr/local/bin/ravana-net-gui /etc/NetworkManager/dispatcher.d/99-ravana-net || true
+chmod +x /usr/local/bin/ravana-update /usr/local/bin/ravana-update-gui /usr/local/bin/ravana-net /usr/local/bin/ravana-net-gui /usr/local/bin/ravana-open /usr/local/bin/ravana-undo /etc/NetworkManager/dispatcher.d/99-ravana-net || true
 printf '1.0.0\n' > /etc/ravana-version
-for unit in NetworkManager.service sddm.service earlyoom.service zramswap.service tuned.service tuned-ppd.service irqbalance.service apt-daily.timer ravana-os-update.timer ravana-net-boost.service fstrim.timer plocate-updatedb.timer; do
+for unit in NetworkManager.service systemd-resolved.service sddm.service earlyoom.service zramswap.service power-profiles-daemon.service irqbalance.service apt-daily.timer ravana-os-update.timer ravana-net-boost.service ravana-firewall.service ravana-undo.service apparmor.service systemd-timesyncd.service cups.socket cups.path avahi-daemon.service fstrim.timer plocate-updatedb.timer; do
     if systemctl list-unit-files "$unit" --no-legend 2>/dev/null | grep -q .; then
         systemctl enable "$unit" || true
     fi
@@ -39,6 +64,26 @@ for unit in ModemManager.service NetworkManager-wait-online.service apt-daily-up
         systemctl disable "$unit" || true
     fi
 done
+
+/usr/local/lib/ravana-os/setup-security
+
+# New installs put in security fixes from Debian and Peach by themselves (Update app, or `ravana-update --auto-security off`)
+/usr/local/bin/ravana-update --auto-security on
+test -f /etc/apt/apt.conf.d/52ravana-auto-security
+systemctl is-enabled apt-daily-upgrade.timer
+
+# Printing starts when something is printed, and the PC finds printers without announcing itself
+systemctl disable cups.service || true
+sed -i -E 's/^#?disable-publishing=.*/disable-publishing=yes/' /etc/avahi/avahi-daemon.conf
+grep -q '^disable-publishing=yes' /etc/avahi/avahi-daemon.conf
+
+# Each Wi-Fi network sees its own made-up hardware address, so places can't be linked to one PC.
+# Only for new installs: a PC that is known to a router by its address must stay known.
+cat > /etc/NetworkManager/conf.d/30-ravana-privacy.conf <<'EOF'
+[connection-ravana-privacy]
+match-device=type:wifi
+wifi.cloned-mac-address=stable-ssid
+EOF
 
 # Configure NVIDIA services & Wayland DRM modesetting if NVIDIA driver is installed
 if dpkg -s nvidia-driver >/dev/null 2>&1; then
@@ -93,6 +138,11 @@ if [ -d /usr/share/plymouth/themes/ravana ]; then
     update-initramfs -u -k all || true
 fi
 
+# Typing helpers start only for people who chose a language in Typing
+if [ -f /etc/xdg/autostart/org.fcitx.Fcitx5.desktop ]; then
+    sed -i '/^Hidden=/d; $aHidden=true' /etc/xdg/autostart/org.fcitx.Fcitx5.desktop
+fi
+
 # Put "Install Ravana OS" Calamares launcher on live desktop and app menu
 mkdir -p /etc/skel/Desktop
 for desktop_file in /usr/share/applications/calamares-install-debian.desktop /usr/share/applications/install-debian.desktop /usr/share/applications/calamares.desktop; do
@@ -102,7 +152,7 @@ for desktop_file in /usr/share/applications/calamares-install-debian.desktop /us
             -e 's|^Name=.*|Name=Install Ravana OS|' \
             -e 's|^GenericName=.*|GenericName=System Installer|' \
             -e 's|^Comment=.*|Comment=Install Ravana OS 1.0 to disk|' \
-            -e 's|^Icon=.*|Icon=ravana-os|' \
+            -e 's|^Icon=.*|Icon=ravana-install|' \
             /usr/share/applications/install-ravana.desktop
         cp /usr/share/applications/install-ravana.desktop /etc/skel/Desktop/install-ravana.desktop
         chmod +x /etc/skel/Desktop/install-ravana.desktop /usr/share/applications/install-ravana.desktop
@@ -115,34 +165,59 @@ for desktop_file in /usr/share/applications/calamares-install-debian.desktop /us
     fi
 done
 
-# Rebrand Calamares product strings, URLs, colors, slideshow, and artwork
-CAL_DIR=/etc/calamares/branding/debian
-if [ -d "$CAL_DIR" ]; then
-    [ -f /usr/share/ravana/calamares/ravana-logo.png ] && install -m 0644 /usr/share/ravana/calamares/ravana-logo.png "$CAL_DIR/debian-logo.png"
-    [ -f /usr/share/ravana/calamares/welcome.png ] && install -m 0644 /usr/share/ravana/calamares/welcome.png "$CAL_DIR/welcome.png"
-    [ -f /usr/share/ravana/calamares/slide1.png ] && install -m 0644 /usr/share/ravana/calamares/slide1.png "$CAL_DIR/slide1.png"
-    if [ -f "$CAL_DIR/branding.desc" ]; then
-        sed -i -E \
-            -e 's|Debian GNU/Linux|Ravana OS|g' \
-            -e 's|Debian|Ravana OS|g' \
-            -e 's|^([[:space:]]*version:).*|\1             "1.0"|' \
-            -e 's|^([[:space:]]*shortVersion:).*|\1        "1.0"|' \
-            -e 's|^([[:space:]]*versionedName:).*|\1       "Ravana OS 1.0"|' \
-            -e 's|^([[:space:]]*shortVersionedName:).*|\1  "Ravana OS 1.0"|' \
-            -e 's|https?://(www\.)?debian\.org/support|https://github.com/akilaisadev/ravana-os|g' \
-            -e 's|https?://(www\.)?debian\.org/releases/[^[:space:]]*|https://github.com/akilaisadev/ravana-os/releases|g' \
-            -e 's|https?://bugs\.debian\.org|https://github.com/akilaisadev/ravana-os/issues|g' \
-            -e 's|https?://(www\.)?debian\.org|https://github.com/akilaisadev/ravana-os|g' \
-            -e 's|#26475b|#121214|g' \
-            -e 's|#265370|#D21F3C|g' \
-            "$CAL_DIR/branding.desc" || true
-    fi
-    if [ -f "$CAL_DIR/show.qml" ]; then
-        sed -i 's|Debian GNU/Linux|Ravana OS|g' "$CAL_DIR/show.qml" || true
-    fi
+# The installer uses Ravana's own branding folder instead of Debian's
+if [ -f /etc/calamares/settings.conf ]; then
+    sed -i -E 's|^branding:.*|branding: ravana|' /etc/calamares/settings.conf
 fi
-if [ -f /etc/calamares/modules/bootloader.conf ]; then
-    sed -i -E 's|^#?[[:space:]]*efiBootloaderId:.*|efiBootloaderId: "ravana"|' /etc/calamares/modules/bootloader.conf || true
+sed -i -E '/^#?[[:space:]]*(efiBootloaderId|installEFIFallback):/d' /etc/calamares/modules/bootloader.conf
+# setup-boot writes the fallback: this one copied GRUB without Microsoft's signed first step, so Secure Boot refused it
+printf '\nefiBootloaderId: "ravana"\ninstallEFIFallback: false\n' >> /etc/calamares/modules/bootloader.conf
+
+# Btrfs, so the system can go back to before an update (ravana-undo). Personal files, logs, caches
+# and Store apps are kept apart and never go back.
+cat > /etc/calamares/modules/partition.conf <<'EOF'
+---
+efiSystemPartition: "/boot/efi"
+efiSystemPartitionSize: 512M
+userSwapChoices: [ none, file, suspend ]
+initialSwapChoice: none
+drawNestedPartitions: false
+alwaysShowPartitionLabels: true
+initialPartitioningChoice: none
+luksGeneration: luks1
+defaultFileSystemType: "btrfs"
+availableFileSystemTypes: [ "btrfs", "ext4" ]
+EOF
+cat >> /etc/calamares/modules/mount.conf <<'EOF'
+
+btrfsSubvolumes:
+    - mountPoint: /
+      subvolume: /@
+    - mountPoint: /home
+      subvolume: /@home
+    - mountPoint: /var/cache
+      subvolume: /@cache
+    - mountPoint: /var/log
+      subvolume: /@log
+    - mountPoint: /var/lib/flatpak
+      subvolume: /@flatpak
+btrfsSwapSubvol: /@swap
+mountOptions:
+    - filesystem: default
+      options: [ defaults, noatime ]
+    - filesystem: efi
+      options: [ defaults, umask=0077 ]
+    - filesystem: btrfs
+      options: [ defaults, noatime, compress=zstd:1 ]
+    - filesystem: btrfs_swap
+      options: [ defaults, noatime ]
+EOF
+
+# Ask for an 8+ character account password; a checkbox still allows a shorter one
+CAL_USERS=/etc/calamares/modules/users.conf
+if [ -f "$CAL_USERS" ]; then
+    sed -i -E 's|^([[:space:]]+minLength:).*|\1 8|; s|^([[:space:]]+- minlen=).*|\18|; /^allowWeakPasswords(Default)?:/d' "$CAL_USERS"
+    printf '\nallowWeakPasswords: true\nallowWeakPasswordsDefault: false\n' >> "$CAL_USERS"
 fi
 
 # Make Calamares offline-safe across UEFI, Secure Boot, Legacy BIOS, LUKS, and dual-boot PCs
@@ -214,6 +289,9 @@ if [ "$(mount | grep "$CHROOT " | cut -c -16)" = "/dev/mapper/luks" ]; then
     fi
 fi
 
+# Keep the Linux that started this PC
+chroot "$CHROOT" /usr/local/lib/ravana-os/setup-kernel "$(uname -r)" || true
+
 echo "Running Ravana offline bootloader-config..."
 if [ -d /sys/firmware/efi/efivars ]; then
     if [ ! -d "$CHROOT/usr/lib/grub/x86_64-efi" ] || [ ! -x "$CHROOT/usr/sbin/grub-install" ]; then
@@ -241,18 +319,21 @@ RELEASE="trixie"
 
 cat <<SOURCES_EOF > "$CHROOT/etc/apt/sources.list"
 # Ravana OS (Debian 13 Trixie base repositories)
-deb http://deb.debian.org/debian $RELEASE main contrib non-free non-free-firmware
-deb-src http://deb.debian.org/debian $RELEASE main contrib non-free non-free-firmware
+deb https://deb.debian.org/debian $RELEASE main contrib non-free non-free-firmware
+deb-src https://deb.debian.org/debian $RELEASE main contrib non-free non-free-firmware
 
-deb http://deb.debian.org/debian $RELEASE-updates main contrib non-free non-free-firmware
-deb-src http://deb.debian.org/debian $RELEASE-updates main contrib non-free non-free-firmware
+deb https://deb.debian.org/debian $RELEASE-updates main contrib non-free non-free-firmware
+deb-src https://deb.debian.org/debian $RELEASE-updates main contrib non-free non-free-firmware
 
-deb http://security.debian.org/debian-security/ $RELEASE-security main contrib non-free non-free-firmware
-deb-src http://security.debian.org/debian-security/ $RELEASE-security main contrib non-free non-free-firmware
+deb https://security.debian.org/debian-security/ $RELEASE-security main contrib non-free non-free-firmware
+deb-src https://security.debian.org/debian-security/ $RELEASE-security main contrib non-free non-free-firmware
 
-deb http://deb.debian.org/debian $RELEASE-backports main contrib non-free non-free-firmware
-deb-src http://deb.debian.org/debian $RELEASE-backports main contrib non-free non-free-firmware
+deb https://deb.debian.org/debian $RELEASE-backports main contrib non-free non-free-firmware
+deb-src https://deb.debian.org/debian $RELEASE-backports main contrib non-free non-free-firmware
 SOURCES_EOF
+
+# The start files, with everything Secure Boot asks for
+chroot "$CHROOT" /usr/local/lib/ravana-os/setup-boot install
 
 # Remove live-only installer shortcuts from the installed desktop & app menu
 rm -f "$CHROOT"/home/*/Desktop/install-ravana.desktop \
@@ -271,13 +352,20 @@ fi
 # Add Flathub for optional post-install apps (Steam, etc.) without inflating offline ISO
 if command -v flatpak >/dev/null 2>&1; then
     flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
+    # Apps from the Store may read the desktop's colours, so they match Night and Day
+    flatpak override --system --filesystem=xdg-config/gtk-3.0:ro --filesystem=xdg-config/gtk-4.0:ro || true
 fi
 
-# Refresh icon, desktop menu, and font caches
+# Refresh icon, desktop menu, GTK settings, and font caches
+glib-compile-schemas /usr/share/glib-2.0/schemas || /usr/lib/x86_64-linux-gnu/glib-2.0/glib-compile-schemas /usr/share/glib-2.0/schemas
+update-desktop-database /usr/share/applications || true
 if [ -f /etc/xdg/menus/plasma-applications.menu ] && [ ! -e /etc/xdg/menus/applications.menu ]; then
     ln -sf plasma-applications.menu /etc/xdg/menus/applications.menu
 fi
-gtk-update-icon-cache -f /usr/share/icons/Papirus-Dark || true
+/usr/local/lib/ravana-os/setup-look || true
+for theme in Papirus-Dark Papirus-Light Ravana RavanaLight; do
+    gtk-update-icon-cache -f "/usr/share/icons/$theme" || true
+done
 gtk-update-icon-cache -f /usr/share/icons/hicolor || true
 XDG_MENU_PREFIX=plasma- kbuildsycoca6 --noincremental >/dev/null 2>&1 || true
 fc-cache -f || true

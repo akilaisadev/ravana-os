@@ -1,0 +1,36 @@
+/* The installer's own look: Ravana Day, whatever the desktop is set to. */
+* { font-family: "Inter"; }
+#mainApp, QMainWindow, QDialog, QMessageBox { background: #FFFFFF; }
+QWidget { color: #18181B; font-size: 14px; }
+QLabel { background: transparent; }
+QToolTip { background: #18181B; color: #F4F4F6; border: 0; padding: 6px 10px; }
+
+QPushButton { min-height: 24px; padding: 8px 20px; border: 1px solid #DEDEE3; border-radius: 20px; background: #F1F1F4; color: #18181B; font-weight: 500; }
+QPushButton:hover { background: #E6E6EA; }
+QPushButton:pressed { background: #DEDEE3; }
+QPushButton:focus { border: 2px solid #C81E3C; padding: 7px 19px; }
+QPushButton:disabled { background: #F6F6F8; color: #8B8B95; }
+#view-button-next { background: #C81E3C; border-color: #C81E3C; color: #FFFFFF; }
+#view-button-next:hover { background: #B01833; }
+#view-button-next:focus { border: 2px solid #18181B; }
+#view-button-next:disabled { background: #EBC3CB; border-color: #EBC3CB; color: #6A2030; }
+
+QLineEdit, QComboBox, QSpinBox, QTextEdit, QPlainTextEdit { min-height: 26px; padding: 6px 12px; border: 1px solid #B9B9C2; border-radius: 10px; background: #FFFFFF; color: #18181B; selection-background-color: #C81E3C; selection-color: #FFFFFF; }
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QTextEdit:focus, QPlainTextEdit:focus { border: 2px solid #C81E3C; padding: 5px 11px; }
+QLineEdit:disabled, QComboBox:disabled { background: #F1F1F4; color: #8B8B95; }
+QComboBox::drop-down { border: 0; width: 28px; }
+QComboBox QAbstractItemView { background: #FFFFFF; border: 1px solid #DEDEE3; selection-background-color: #F9DFE4; selection-color: #18181B; }
+
+QListView, QTreeView, QTableView { background: #FFFFFF; border: 1px solid #DEDEE3; border-radius: 12px; padding: 4px; outline: 0; selection-background-color: #F9DFE4; selection-color: #18181B; }
+QListView::item { min-height: 30px; padding: 2px 10px; border-radius: 8px; }
+QListView::item:hover { background: #F1F1F4; }
+QListView::item:selected { background: #F9DFE4; color: #18181B; }
+QHeaderView::section { background: #F1F1F4; color: #585861; border: 0; padding: 6px 10px; }
+
+QProgressBar { min-height: 8px; max-height: 8px; border: 0; border-radius: 4px; background: #DEDEE3; text-align: center; color: transparent; }
+QProgressBar::chunk { border-radius: 4px; background: #C81E3C; }
+
+QScrollArea, QScrollArea > QWidget > QWidget { border: 0; background: transparent; }
+QScrollBar:vertical { width: 10px; background: transparent; }
+QScrollBar::handle:vertical { min-height: 32px; margin: 2px; border-radius: 3px; background: #B9B9C2; }
+QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }

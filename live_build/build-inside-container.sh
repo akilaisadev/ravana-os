@@ -35,6 +35,12 @@ cp -a "${REPO_DIR}/live_build/config" "$WORK_DIR/config"
 mkdir -p "$WORK_DIR/config/includes.chroot"
 cp -a "${REPO_DIR}/system_files/." "$WORK_DIR/config/includes.chroot/"
 
+# Peach, the default browser, comes from its own signed package feed (installed in the 010 hook)
+install -Dm644 "${REPO_DIR}/live_build/peach/peach-browser.list" "$WORK_DIR/config/includes.chroot/etc/apt/sources.list.d/peach-browser.list"
+install -Dm644 "${REPO_DIR}/live_build/peach/peach-browser-keyring.gpg" "$WORK_DIR/config/includes.chroot/usr/share/keyrings/peach-browser-keyring.gpg"
+# only PCs from before Peach still have Firefox
+rm -rf "$WORK_DIR/config/includes.chroot/etc/firefox-esr"
+
 # Variant-specific packages
 if [ "$VARIANT" = "ravana-os-nvidia" ]; then
     cp "${REPO_DIR}/live_build/variants/nvidia.list" "$WORK_DIR/config/package-lists/30-nvidia.list.chroot"
@@ -60,7 +66,7 @@ lb config noauto \
     --debian-installer false \
     --chroot-squashfs-compression-type xz \
     --iso-volume "RAVANA-OS" \
-    --bootappend-live "boot=live components quiet splash locales=en_US.UTF-8 keyboard-layouts=us hostname=ravana ${BOOT_EXTRA}"
+    --bootappend-live "boot=live components quiet splash systemd.show_status=false locales=en_US.UTF-8 keyboard-layouts=us hostname=ravana ${BOOT_EXTRA}"
 
 lb build
 

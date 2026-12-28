@@ -1,0 +1,5 @@
+#!/bin/sh
+# Debian's own entries, called "Ravana OS" instead of "Ravana OS GNU/Linux", and without the
+# "Loading Linux" text over the picture (see setup-look)
+[ -f /etc/grub.d/10_linux ] || exit 0
+sed -e 's| GNU/Linux"|"|' -e 's|^quiet_boot=.*|quiet_boot="1"|' /etc/grub.d/10_linux | sh

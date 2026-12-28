@@ -7,21 +7,26 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   validate:
     name: Validate scripts and configs
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Check shell scripts, JSON, YAML, and live-build layout
         run: |
           set -euo pipefail
-          for f in live_build/*.sh live_build/config/hooks/live/*.hook.chroot live_build/config/hooks/live/*.hook.binary scripts/*.sh system_files/etc/profile.d/*.sh system_files/usr/local/bin/* .github/screenshot/* tools/*.py; do
+          for f in live_build/*.sh live_build/config/hooks/live/*.hook.chroot live_build/config/hooks/live/*.hook.binary scripts/*.sh system_files/etc/profile.d/*.sh system_files/usr/local/bin/* system_files/usr/share/ravana-os/ui/*.py tests/*.py .github/screenshot/* tools/*.py; do
             [ -f "$f" ] || continue
             echo "Checking $f"
-            if head -n 1 "$f" | grep -q python; then
+            if [[ "$f" == *.py ]] || head -n 1 "$f" | grep -q python; then
               PYTHONDONTWRITEBYTECODE=1 python3 -c "import ast, pathlib; ast.parse(pathlib.Path('$f').read_text())"
             else
               bash -n "$f"
@@ -49,8 +54,10 @@ jobs:
           test -f live_build/config/package-lists/00-base.list.chroot
           test -f live_build/config/package-lists/10-desktop-ui.list.chroot
           test -f live_build/config/package-lists/20-dev-perf.list.chroot
+          test -f live_build/config/package-lists/25-security.list.chroot
           test -f live_build/variants/nvidia.list
           chmod +x scripts/build-deb.sh
           scripts/build-deb.sh 0.0.0-ci
           dpkg-deb --info output/ravana-os-system_0.0.0-ci_all.deb
+          python3 -m unittest discover -s tests -v
           echo "All checks passed."

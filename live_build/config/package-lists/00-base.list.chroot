@@ -10,6 +10,8 @@ pkexec
 xdg-utils
 locales
 keyboard-configuration
+# the typed layout also at the disk password screen, not only US
+console-setup
 iproute2
 udev
 polkitd
@@ -18,6 +20,7 @@ network-manager
 wpasupplicant
 wireless-regdb
 dnsmasq-base
+systemd-resolved
 openssh-client
 ca-certificates
 curl

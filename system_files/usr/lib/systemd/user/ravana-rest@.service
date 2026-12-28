@@ -1,0 +1,9 @@
+[Unit]
+Description=Let the apps of a space rest
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/ravana-os/rest %i
+Slice=background.slice
+Nice=15
+TimeoutStartSec=60

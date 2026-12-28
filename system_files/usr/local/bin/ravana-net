@@ -1,19 +1,33 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3 -I
 """Ravana OS Network Speed Optimizer & Gaming Ping Booster backend & CLI."""
 from __future__ import annotations
 
 import argparse
+import gettext
 import json
 import os
 import re
 import shutil
+import signal
+import socket
 import subprocess
 import sys
+import time
 from pathlib import Path
+
+LOCALE_FILE = Path("/etc/default/locale")
 
 CONFIG_FILE = Path("/etc/ravana-net.json")
 GAMING_SYSCTL = Path("/etc/sysctl.d/99-ravana-gaming-net.conf")
 MEETING_SYSCTL = Path("/etc/sysctl.d/99-ravana-meeting-net.conf")
+# Written only after the ruleset loaded, so status never claims a firewall that failed
+FIREWALL_STATE = Path("/run/ravana-firewall.active")
+# When Wi-Fi was last brought back, for the Network app
+REPAIRED = Path("/run/ravana-net-repaired")
+# A router that works but ignores pings, for check-wifi
+QUIET_ROUTER = Path("/run/ravana-quiet-router")
+PORT_RE = re.compile(r"([1-9]\d{0,4})(?:-([1-9]\d{0,4}))?/(tcp|udp)")
+UUID_RE = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
 DNS_PROFILES = {
     "auto": ("Auto (Router / ISP)", [], []),
@@ -21,6 +35,10 @@ DNS_PROFILES = {
     "quad9": ("Quad9 9.9.9.9 (Private + Fast)", ["9.9.9.9", "149.112.112.112"], ["2620:fe::fe", "2620:fe::9"]),
     "google": ("Google 8.8.8.8", ["8.8.8.8", "8.8.4.4"], ["2001:4860:4860::8888", "2001:4860:4860::8844"]),
 }
+
+# The name each service proves with its certificate when lookups are encrypted
+DNS_NAMES = {"cloudflare": "cloudflare-dns.com", "quad9": "dns.quad9.net", "google": "dns.google"}
+PRIVATE_DEFAULT = "cloudflare"  # "auto" can't be private: few routers and providers encrypt lookups
 
 GAMING_SYSCTL_CONTENT = """# Active only when Ravana Gaming Ping Booster is enabled
 net.ipv4.tcp_low_latency = 1
@@ -55,17 +73,61 @@ table inet ravana_meeting_qos {
 """
 
 
+# Own table only: podman, NetworkManager and the call stabilizer keep theirs.
+# "table; delete table; table" makes the reload atomic, with no unfiltered gap.
+FIREWALL_RULESET = """table inet ravana_firewall
+delete table inet ravana_firewall
+table inet ravana_firewall {{
+    chain input {{
+        type filter hook input priority filter; policy drop;
+        iifname "lo" accept
+        ct state established,related accept
+        ct state invalid drop
+        # Ping, path MTU discovery, and IPv6 neighbour/router discovery
+        meta l4proto {{ icmp, ipv6-icmp }} accept
+        ip protocol igmp accept
+        # DHCPv6 replies, and .local device discovery (printers, casting)
+        ip6 saddr fe80::/10 udp dport 546 accept
+        udp dport 5353 ip daddr 224.0.0.251 accept
+        udp dport 5353 ip6 daddr ff02::fb accept
+        # DHCP and DNS served to containers, VMs, and a shared hotspot
+        udp dport {{ 53, 67 }} accept
+        tcp dport 53 accept
+{ports}    }}
+}}
+"""
+
+
+def normalize_port(spec: object) -> str | None:
+    """Return "22/tcp" or "1714-1764/udp" in canonical form, or None if invalid."""
+    m = PORT_RE.fullmatch(str(spec).strip().lower())
+    if not m:
+        return None
+    lo, hi = int(m.group(1)), int(m.group(2) or m.group(1))
+    if lo > hi or hi > 65535:
+        return None
+    return f"{lo if lo == hi else f'{lo}-{hi}'}/{m.group(3)}"
+
+
 def read_config() -> dict:
-    default = {"gaming_boost": False, "meeting_stabilizer": False, "dns_mode": "auto"}
+    default = {"gaming_boost": False, "meeting_stabilizer": False, "dns_mode": "auto", "private_dns": False,
+               "dns_was_auto": False, "dns_connections": [], "auto_repair": True, "firewall": False, "open_ports": []}
     if not CONFIG_FILE.exists():
         return default
     try:
         data = json.loads(CONFIG_FILE.read_text(encoding="utf-8", errors="replace"))
         if isinstance(data, dict):
+            mode = data.get("dns_mode") if data.get("dns_mode") in DNS_PROFILES else "auto"
             return {
                 "gaming_boost": bool(data.get("gaming_boost", False)),
                 "meeting_stabilizer": bool(data.get("meeting_stabilizer", False)),
-                "dns_mode": data.get("dns_mode", "auto") if data.get("dns_mode") in DNS_PROFILES else "auto",
+                "dns_mode": mode,
+                "private_dns": bool(data.get("private_dns", False)) and mode != "auto",
+                "dns_was_auto": bool(data.get("dns_was_auto", False)),
+                "dns_connections": [str(c) for c in data.get("dns_connections") or [] if UUID_RE.fullmatch(str(c))],
+                "auto_repair": bool(data.get("auto_repair", True)),
+                "firewall": bool(data.get("firewall", False)),
+                "open_ports": sorted({p for p in map(normalize_port, data.get("open_ports") or []) if p}),
             }
     except (json.JSONDecodeError, OSError):
         pass
@@ -74,7 +136,33 @@ def read_config() -> dict:
 
 def write_config(cfg: dict) -> None:
     CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
-    CONFIG_FILE.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+    tmp = CONFIG_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(CONFIG_FILE)  # atomic: a power cut must not drop the firewall setting
+
+
+def apply_firewall(enabled: bool, open_ports: list[str]) -> str:
+    """Load or remove the inbound firewall. Returns "" on success, else the error."""
+    if not shutil.which("nft"):
+        return "nftables is not installed." if enabled else ""
+    if enabled:
+        rules = "".join(
+            "        {1} dport {0} accept\n".format(*spec.split("/")) for spec in open_ports
+        )
+        res = subprocess.run(["nft", "-f", "-"], input=FIREWALL_RULESET.format(ports=rules), capture_output=True, text=True)
+        if res.returncode != 0:
+            return res.stderr.strip() or "The firewall rules could not be loaded."
+        FIREWALL_STATE.write_text("on\n", encoding="utf-8")
+        return ""
+    # Declaring the table first makes the delete succeed when it is already gone
+    res = subprocess.run(
+        ["nft", "-f", "-"], input="table inet ravana_firewall\ndelete table inet ravana_firewall\n",
+        capture_output=True, text=True,
+    )
+    if res.returncode != 0:
+        return res.stderr.strip() or "The firewall rules could not be removed."
+    FIREWALL_STATE.unlink(missing_ok=True)
+    return ""
 
 
 def read_sysctl(key: str, fallback: str = "") -> str:
@@ -100,6 +188,14 @@ def default_route_info() -> tuple[str, str]:
         except json.JSONDecodeError:
             pass
     return "", ""
+
+
+def network_name(iface: str) -> str:
+    """The name NetworkManager shows for the connection in use, often the Wi-Fi name."""
+    if not iface or not shutil.which("nmcli"):
+        return ""
+    res = subprocess.run(["nmcli", "-e", "no", "-g", "GENERAL.CONNECTION", "device", "show", iface], capture_output=True, text=True)
+    return res.stdout.strip()[:64] if res.returncode == 0 else ""
 
 
 def iface_details(iface: str) -> dict:
@@ -172,29 +268,45 @@ def _apply_nft_meeting_qos(enabled: bool) -> bool:
     return True
 
 
+def set_power_profile(fast: bool) -> bool:
+    """Full speed for games, and back. False when this PC has no such profile."""
+    if shutil.which("tuned-adm"):  # PCs from before power-profiles-daemon
+        cmd = ["tuned-adm", "profile", "network-latency"] if fast else ["tuned-adm", "auto_profile"]
+    else:
+        cmd = [
+            "busctl", "--timeout=5", "set-property", "net.hadess.PowerProfiles", "/net/hadess/PowerProfiles",
+            "net.hadess.PowerProfiles", "ActiveProfile", "s", "performance" if fast else "balanced",
+        ]
+    try:
+        return subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+    except OSError:
+        return False
+
+
 def apply_profiles(gaming_boost: bool, meeting_stabilizer: bool) -> list[str]:
     notes: list[str] = []
     iface, _ = default_route_info()
     low_jitter_needed = gaming_boost or meeting_stabilizer
+    subprocess.run(["systemctl", "stop", "ravana-net-priority@*.service"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     if low_jitter_needed:
         for mod in ("sch_cake", "sch_fq_codel", "tcp_bbr"):
             subprocess.run(["modprobe", mod], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
+    was_gaming = GAMING_SYSCTL.exists()
     if gaming_boost:
         GAMING_SYSCTL.parent.mkdir(parents=True, exist_ok=True)
         GAMING_SYSCTL.write_text(GAMING_SYSCTL_CONTENT, encoding="utf-8")
         for kv in ("net.ipv4.tcp_low_latency=1", "net.ipv4.tcp_autocorking=0", "net.core.busy_read=50", "net.core.busy_poll=50"):
             subprocess.run(["sysctl", "-w", kv], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        if shutil.which("tuned-adm"):
-            subprocess.run(["tuned-adm", "profile", "network-latency"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            notes.append("Tuned profile set to network-latency")
+        if set_power_profile(True):
+            notes.append("Power profile set for low delay")
     else:
         GAMING_SYSCTL.unlink(missing_ok=True)
         for kv in ("net.ipv4.tcp_low_latency=0", "net.ipv4.tcp_autocorking=1", "net.core.busy_read=0", "net.core.busy_poll=0"):
             subprocess.run(["sysctl", "-w", kv], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        if shutil.which("tuned-adm"):
-            subprocess.run(["tuned-adm", "auto_profile"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if was_gaming:
+            set_power_profile(False)
 
     if meeting_stabilizer:
         MEETING_SYSCTL.parent.mkdir(parents=True, exist_ok=True)
@@ -219,6 +331,9 @@ def apply_profiles(gaming_boost: bool, meeting_stabilizer: bool) -> list[str]:
             if res.returncode == 0:
                 notes.append(f"Active qdisc on {iface}: {' '.join(qdisc_args)}")
                 break
+        if low_jitter_needed:  # keeps loads just below what the line can carry
+            unit = f"ravana-net-priority@{'calls' if meeting_stabilizer else 'games'}.service"
+            subprocess.run(["systemctl", "start", unit], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     if low_jitter_needed:
         if iface and Path(f"/sys/class/net/{iface}/wireless").exists() and shutil.which("iw"):
@@ -231,56 +346,278 @@ def apply_profiles(gaming_boost: bool, meeting_stabilizer: bool) -> list[str]:
     return notes
 
 
-def apply_dns_profile(mode: str, skip_unchanged: bool = False) -> str:
-    if mode not in DNS_PROFILES:
-        raise ValueError(f"Unknown DNS mode: {mode}")
+def nmcli(*args: str, wait: int = 10) -> str | None:
+    """What nmcli prints, or None if it failed."""
+    try:
+        res = subprocess.run(["nmcli", "-w", str(wait), *args], capture_output=True, text=True,
+                             env={**os.environ, "LC_ALL": "C"}, timeout=wait + 10)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return res.stdout if res.returncode == 0 else None
+
+
+def active_connections() -> list[tuple[str, str]]:
+    """(UUID, device) of Wi-Fi and Ethernet. Overriding a VPN's DNS would leak its lookups to a
+    public resolver. UUIDs, because names are SSIDs picked by whoever runs the network."""
+    rows = (line.split(":", 2) for line in (nmcli("-t", "-f", "UUID,TYPE,DEVICE", "connection", "show", "--active") or "").splitlines())
+    return [(p[0], p[2]) for p in rows if len(p) == 3 and p[1] in ("802-11-wireless", "802-3-ethernet") and p[2]]
+
+
+def dns_settings(mode: str, private: bool) -> dict[str, str]:
+    _label, v4, v6 = DNS_PROFILES[mode]
+    proof = f"#{DNS_NAMES[mode]}" if private else ""
+    own = "yes" if v4 else "no"
+    return {
+        "ipv4.dns": ",".join(a + proof for a in v4), "ipv4.ignore-auto-dns": own,
+        "ipv6.dns": ",".join(a + proof for a in v6), "ipv6.ignore-auto-dns": own,
+        "connection.dns-over-tls": "2" if private else "-1",
+    }
+
+
+def apply_dns_profile(cfg: dict, skip_unchanged: bool = False) -> str:
+    """Set the chosen DNS on the connections in use, and remember which ones were changed."""
+    mode = cfg["dns_mode"]
     if not shutil.which("nmcli"):
         return "DNS profile saved (NetworkManager unavailable in this environment)."
-    res = subprocess.run(
-        ["nmcli", "-t", "-f", "NAME,DEVICE", "connection", "show", "--active"],
-        capture_output=True,
-        text=True,
-    )
-    active_pairs = [
-        tuple(line.split(":", 1))
-        for line in res.stdout.splitlines()
-        if ":" in line and not line.endswith(":lo") and not line.startswith("lo:")
-    ]
-    label, v4_servers, v6_servers = DNS_PROFILES[mode]
-    want_v4 = ",".join(v4_servers)
-    want_v6 = ",".join(v6_servers)
+    label = DNS_PROFILES[mode][0]
+    want = dns_settings(mode, cfg["private_dns"])
+    active = active_connections()
+    ours = set(cfg["dns_connections"])
     changed: list[str] = []
-    for con, dev in active_pairs:
+    for con, dev in active:
         if skip_unchanged:
-            cur = subprocess.run(
-                ["nmcli", "-g", "ipv4.dns,ipv6.dns,ipv4.ignore-auto-dns", "connection", "show", con],
-                capture_output=True,
-                text=True,
-            ).stdout.splitlines()
-            if len(cur) >= 3 and cur[0].strip() == want_v4 and cur[1].strip() == want_v6 and cur[2].strip() == ("yes" if v4_servers else "no"):
+            now = (nmcli("-e", "no", "-g", ",".join(want), "connection", "show", con) or "").splitlines()
+            if [n.replace(" ", "") for n in now] == list(want.values()):
                 continue
-        if v4_servers:
-            mod_args = [
-                "nmcli", "connection", "modify", con,
-                "ipv4.dns", " ".join(v4_servers), "ipv4.ignore-auto-dns", "yes",
-                "ipv6.dns", " ".join(v6_servers), "ipv6.ignore-auto-dns", "yes",
-            ]
-        else:
-            mod_args = [
-                "nmcli", "connection", "modify", con,
-                "ipv4.dns", "", "ipv4.ignore-auto-dns", "no",
-                "ipv6.dns", "", "ipv6.ignore-auto-dns", "no",
-            ]
-        subprocess.run(mod_args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        reapply = subprocess.run(["nmcli", "device", "reapply", dev], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        if reapply.returncode != 0:
-            subprocess.run(["nmcli", "connection", "up", con], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        changed.append(con)
-    if not active_pairs:
+        if nmcli("connection", "modify", con, *(x for pair in want.items() for x in pair)) is None:
+            continue
+        if nmcli("device", "reapply", dev) is None:
+            nmcli("connection", "up", con, wait=30)
+        changed.append(dev)
+        ours.add(con)
+    if mode == "auto":  # networks used earlier must not keep the old choice
+        for con in ours - {c for c, _dev in active}:
+            nmcli("connection", "modify", con, *(x for pair in want.items() for x in pair))
+        ours = set()
+    if sorted(ours) != cfg["dns_connections"]:
+        cfg["dns_connections"] = sorted(ours)
+        write_config(cfg)
+    if not active:
         return f"Saved DNS mode ({label}) for next connection."
     if not changed:
         return f"{label} already active."
     return f"Applied {label} on {', '.join(changed)}."
+
+
+def lookups_encrypted(dev: str) -> bool:
+    """Whether the system resolver encrypts every lookup on this device right now."""
+    if not dev or not shutil.which("resolvectl"):
+        return False
+    res = subprocess.run(["resolvectl", "dnsovertls", dev], capture_output=True, text=True)
+    return res.returncode == 0 and res.stdout.strip().endswith(": yes")
+
+
+# ---- Repair -------------------------------------------------------------------
+
+
+def private_dns_reachable(mode: str) -> bool:
+    import ssl  # only needed here
+
+    for server in DNS_PROFILES[mode][1]:
+        try:
+            with socket.create_connection((server, 853), timeout=4) as raw, \
+                    ssl.create_default_context().wrap_socket(raw, server_hostname=DNS_NAMES[mode]):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def network_dns_answers(dev: str) -> bool:
+    """Ask the network's own DNS server for a name, to tell a blocked service from a dead internet line."""
+    options = nmcli("-g", "DHCP4.OPTION", "device", "show", dev) or ""
+    found = re.search(r"domain_name_servers\s*=\s*([\d.]+)", options)
+    if not found:
+        return False
+    number = os.urandom(2)
+    # A name nobody asked for before: the router can't answer from memory when the line is dead
+    name = b"\x10" + os.urandom(8).hex().encode() + b"\x06debian\x03org\x00"
+    query = number + b"\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00" + name + b"\x00\x01\x00\x01"
+    for _ in range(2):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.settimeout(3)
+            try:
+                s.connect((found[1], 53))
+                s.send(query)
+                reply = s.recv(512)
+                # an address, or "no such name" (3): both come from a working server
+                if len(reply) > 12 and reply[:2] == number:
+                    return reply[3] & 15 in (0, 3)
+            except OSError:
+                continue
+    return False
+
+
+def gateway_of(dev: str) -> str:
+    for family in ("-4", "-6"):
+        res = subprocess.run(["ip", family, "-j", "route", "show", "default", "dev", dev], capture_output=True, text=True)
+        try:
+            for route in json.loads(res.stdout or "[]"):
+                if route.get("gateway"):
+                    return str(route["gateway"])
+        except json.JSONDecodeError:
+            pass
+    return ""
+
+
+def gateway_answers(dev: str, gateway: str) -> bool:
+    ping = ["ping", "-n", "-c", "2", "-i", "0.5", "-W", "2", "-I", dev, gateway]
+    if subprocess.run(ping, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
+        return True
+    # Some routers ignore pings, but none can work without telling its hardware address
+    subprocess.run(["ip", "neigh", "flush", "to", gateway, "dev", dev], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if subprocess.run(ping, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
+        return True
+    res = subprocess.run(["ip", "-j", "neigh", "show", "to", gateway, "dev", dev], capture_output=True, text=True)
+    try:
+        alive = any(n.get("lladdr") for n in json.loads(res.stdout or "[]"))
+    except json.JSONDecodeError:
+        return False
+    if alive:
+        QUIET_ROUTER.write_text(gateway + "\n", encoding="utf-8")
+    return alive
+
+
+def wifi_state() -> tuple[str, int, int]:
+    """(device, state, reason) of the Wi-Fi card, connected ones first. NetworkManager's own numbers."""
+    found = []
+    for line in (nmcli("-t", "-f", "DEVICE,TYPE", "device") or "").splitlines():
+        dev, _, kind = line.partition(":")
+        if kind != "wifi":
+            continue
+        numbers = [int(m[0]) for v in (nmcli("-g", "GENERAL.STATE,GENERAL.REASON", "device", "show", dev) or "").splitlines()
+                   if (m := re.match(r"\d+", v))]
+        if len(numbers) == 2:
+            found.append((dev, *numbers))
+    return max(found, key=lambda d: d[1], default=("", 0, 0))
+
+
+def known_network_near(dev: str) -> str:
+    """The UUID of a saved network that can be heard right now."""
+    near = set((nmcli("-g", "SSID", "device", "wifi", "list", "ifname", dev) or "").splitlines()) - {""}
+    for line in (nmcli("-t", "-f", "UUID,TYPE,AUTOCONNECT", "connection", "show") or "").splitlines():
+        con, kind, auto = (line.split(":") + ["", ""])[:3]
+        if kind == "802-11-wireless" and auto == "yes" and (nmcli("-g", "802-11-wireless.ssid", "connection", "show", con) or "").strip("\n") in near:
+            return con
+    return ""
+
+
+def watch_wifi(cfg: dict) -> None:
+    """check-wifi runs only while Wi-Fi is in use and may be repaired."""
+    wanted = cfg["auto_repair"] and wifi_state()[1] == 100
+    subprocess.run(["systemctl", "--no-block", "start" if wanted else "stop", "ravana-net-check.timer"],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def reset_wifi(dev: str) -> None:
+    """Let go of the Wi-Fi card and take it back, which starts it afresh. Never leave it let go."""
+    try:
+        nmcli("device", "set", dev, "managed", "no")
+        time.sleep(1)
+    finally:
+        nmcli("device", "set", dev, "managed", "yes")
+
+
+def in_pc_language(text: str) -> str:
+    """For messages: the words in the language this PC was set up in."""
+    try:
+        found = re.search(r"^LANG=[\"']?(\w+)", LOCALE_FILE.read_text(encoding="utf-8"), re.M)
+        return gettext.translation("ravana-os", "/usr/share/locale", [found[1]] if found else ["C"]).gettext(text)
+    except OSError:
+        return text
+
+
+def notify(title: str, text: str) -> None:
+    """A desktop message for the person at the screen."""
+    seat = subprocess.run(["loginctl", "show-seat", "seat0", "-P", "ActiveSession"], capture_output=True, text=True).stdout.strip()
+    if not seat:
+        return
+    uid = subprocess.run(["loginctl", "show-session", seat, "-P", "User"], capture_output=True, text=True).stdout.strip()
+    if uid.isdigit() and int(uid) >= 1000:
+        subprocess.run(
+            ["busctl", "--user", f"--machine={uid}@.host", "--timeout=5", "call", "org.freedesktop.Notifications",
+             "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "Notify", "susssasa{sv}i",
+             in_pc_language("Network"), "0", "ravana-network", title, text, "0", "0", "10000"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def check_private_dns(cfg: dict) -> None:
+    """Some networks block encrypted lookups, and sign-in pages of hotels need the network's own.
+    Then private DNS pauses there, says so, and comes back as soon as it can."""
+    dev, _gateway = default_route_info()
+    if not cfg["private_dns"] or dev not in {d for _c, d in active_connections()}:
+        return
+    working = private_dns_reachable(cfg["dns_mode"])
+    if lookups_encrypted(dev):
+        if not working and network_dns_answers(dev):
+            # only for as long as this connection lasts: the saved settings stay private
+            nmcli("device", "modify", dev, "connection.dns-over-tls", "no", "ipv4.dns", "", "ipv4.ignore-auto-dns", "no",
+                  "ipv6.dns", "", "ipv6.ignore-auto-dns", "no")
+            print(f"{dev}: private DNS is blocked here, paused")
+            notify(in_pc_language("Private DNS is paused"),
+                   in_pc_language("This network blocks it. It comes back by itself when you can use it again."))
+    elif working:
+        nmcli("device", "reapply", dev)
+        print(f"{dev}: private DNS is back")
+
+
+def repair() -> int:
+    """Run by the NetworkManager dispatcher and by check-wifi when a connection may need help. Ends by itself."""
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # so that reset_wifi() always finishes
+    sys.stdout.reconfigure(line_buffering=True)
+    tried = joined = 0
+    for pause in (3, 10, 20, 40, 60, 60, 60, 0):
+        cfg = read_config()
+        dev, state, reason = wifi_state()
+        used, _gateway = default_route_info()
+        by_cable = used not in ("", dev) and not Path(f"/sys/class/net/{used}/wireless").exists()
+        if not cfg["auto_repair"] or not dev or by_cable:
+            check_private_dns(cfg)
+            return 0
+        # 39: the person disconnected. That stays, and so does flight mode.
+        if state == 30 and reason == 39 or state < 30 and not tried:
+            return 0
+        if state == 100:  # connected
+            gateway = gateway_of(dev)
+            # without a gateway it is a camera or a printer, not the internet
+            if not gateway or gateway_answers(dev, gateway):
+                if tried:
+                    REPAIRED.touch()
+                    print(f"{dev}: works again")
+                check_private_dns(cfg)
+                return 0
+            con = next((c for c, d in active_connections() if d == dev), "")
+            if not tried and con:
+                print(f"{dev}: connected, but the router doesn't answer. Reconnecting.")
+                nmcli("connection", "up", con, "ifname", dev, wait=15)
+                tried = 1
+            else:
+                print(f"{dev}: still no answer. Starting the Wi-Fi card afresh.")
+                reset_wifi(dev)
+                tried = 2
+        elif tried == 1:
+            print(f"{dev}: still not connected. Starting the Wi-Fi card afresh.")
+            reset_wifi(dev)
+            tried = 2
+        elif state == 30 and not joined and pause not in (3, 10, 20) and (con := known_network_near(dev)):
+            # NetworkManager should have joined this by now. After four failures it takes a five minute
+            # break. After a refused password it stops for good, though routers also refuse the right
+            # one while they start. Only once, because it can ask for the password again.
+            print(f"{dev}: a known network is near, but not joined. Joining it.")
+            nmcli("connection", "up", con, "ifname", dev, wait=30)
+            tried = joined = 2
+        time.sleep(pause)
+    return 0
 
 
 def build_snapshot(with_ping: bool = False) -> dict:
@@ -301,10 +638,18 @@ def build_snapshot(with_ping: bool = False) -> dict:
         "default_qdisc": qd,
         "tcp_low_latency": low_lat,
         "active_iface": info["name"],
+        "network_name": network_name(iface),
         "iface_type": info["type"],
         "link_speed": info["speed"],
         "active_qdisc": info["qdisc"],
         "gateway": gw,
+        "private_dns": cfg["private_dns"],
+        "private_dns_active": cfg["private_dns"] and lookups_encrypted(iface),
+        "auto_repair": cfg["auto_repair"],
+        "repaired_at": int(REPAIRED.stat().st_mtime) if REPAIRED.exists() else None,
+        "firewall": cfg["firewall"],
+        "firewall_active": FIREWALL_STATE.exists(),
+        "open_ports": cfg["open_ports"],
         "ping_ms": None,
         "jitter_ms": None,
         "gateway_ms": None,
@@ -322,16 +667,42 @@ def ensure_root(args_list: list[str]) -> None:
         os.execvp("sudo", ["sudo", "/usr/local/bin/ravana-net", *args_list])
 
 
+def save_firewall(cfg: dict) -> int:
+    err = apply_firewall(cfg["firewall"], cfg["open_ports"])
+    if not err:
+        write_config(cfg)
+    snap = build_snapshot(with_ping=False)
+    count = len(cfg["open_ports"])
+    snap["message"] = err or (
+        f"Firewall on. {count} open port{'' if count == 1 else 's'}." if cfg["firewall"] else "Firewall off."
+    )
+    print(json.dumps(snap), flush=True)
+    return 1 if err else 0
+
+
 def main() -> int:
-    if len(sys.argv) == 1 and (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")) and Path("/usr/local/bin/ravana-net-gui").exists():
+    # sudo/pkexec keep the caller's umask; never create group/world-writable files in /etc
+    os.umask(0o022)
+    # As root, stay in the terminal: a GUI toolkit must not run with root rights
+    if len(sys.argv) == 1 and os.geteuid() != 0 and (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")) and Path("/usr/local/bin/ravana-net-gui").exists():
         os.execvp("/usr/local/bin/ravana-net-gui", ["/usr/local/bin/ravana-net-gui"])
 
+    # The answers of other programs are read below, so they must not be translated
+    os.environ["LC_ALL"] = "C.UTF-8"
     parser = argparse.ArgumentParser(description="Ravana OS Network Optimizer, Call Stabilizer & Gaming Ping Booster")
     parser.add_argument("--status-json", action="store_true", help="Print network & ping booster status JSON")
     parser.add_argument("--ping-test", action="store_true", help="Run live ping/jitter benchmark and print JSON")
+    parser.add_argument("--priority", choices=("balanced", "calls", "games"), help="What goes first when the connection is busy")
     parser.add_argument("--boost", choices=("on", "off"), help="Toggle Gaming Ping Booster")
     parser.add_argument("--meeting", choices=("on", "off"), help="Toggle Meeting & Call Net Stabilizer")
     parser.add_argument("--dns", choices=list(DNS_PROFILES.keys()), help="Set low-latency DNS profile")
+    parser.add_argument("--private-dns", choices=("on", "off"), help="Encrypt lookups, so the network can't read or change them")
+    parser.add_argument("--auto-repair", choices=("on", "off"), help="Reconnect by itself when Wi-Fi stops working")
+    parser.add_argument("--repair", action="store_true", help="Check the connection and repair it now")
+    parser.add_argument("--firewall", choices=("on", "off"), help="Block unrequested incoming connections")
+    parser.add_argument("--allow-port", metavar="PORT/PROTO", help="Open a port in the firewall, e.g. 22/tcp or 1714-1764/udp")
+    parser.add_argument("--deny-port", metavar="PORT/PROTO", help="Close a port opened with --allow-port")
+    parser.add_argument("--apply-firewall", action="store_true", help="Load the saved firewall state at boot")
     parser.add_argument("--apply-saved", action="store_true", help="Apply saved profile at boot")
     args = parser.parse_args()
 
@@ -343,13 +714,64 @@ def main() -> int:
         print(json.dumps(build_snapshot(with_ping=True)), flush=True)
         return 0
 
+    if args.apply_firewall:
+        if os.geteuid() != 0:
+            return 1
+        cfg = read_config()
+        err = apply_firewall(cfg["firewall"], cfg["open_ports"])
+        if err:
+            print(err, file=sys.stderr)
+        return 1 if err else 0
+
+    if args.firewall or args.allow_port or args.deny_port:
+        spec = args.allow_port or args.deny_port
+        port = normalize_port(spec) if spec else None
+        if spec and not port:
+            parser.error(f"not a valid port: {spec} (examples: 22/tcp, 1714-1764/udp)")
+        ensure_root(sys.argv[1:])
+        cfg = read_config()
+        if args.firewall:
+            cfg["firewall"] = args.firewall == "on"
+        ports = set(cfg["open_ports"])
+        if args.allow_port:
+            ports.add(port)
+        elif args.deny_port:
+            ports.discard(port)
+        cfg["open_ports"] = sorted(ports)
+        return save_firewall(cfg)
+
     if args.apply_saved:
         if os.geteuid() != 0:
             return 1
         cfg = read_config()
         apply_profiles(cfg["gaming_boost"], cfg["meeting_stabilizer"])
         if cfg["dns_mode"] != "auto":
-            apply_dns_profile(cfg["dns_mode"], skip_unchanged=True)
+            apply_dns_profile(cfg, skip_unchanged=True)
+        watch_wifi(cfg)
+        return 0
+
+    if args.repair:
+        ensure_root(sys.argv[1:])
+        return repair()
+
+    if args.auto_repair:
+        ensure_root(sys.argv[1:])
+        cfg = read_config()
+        cfg["auto_repair"] = args.auto_repair == "on"
+        write_config(cfg)
+        watch_wifi(cfg)
+        print(json.dumps(build_snapshot(with_ping=False)), flush=True)
+        return 0
+
+    if args.priority:
+        ensure_root(sys.argv[1:])
+        cfg = read_config()
+        cfg["gaming_boost"], cfg["meeting_stabilizer"] = args.priority == "games", args.priority == "calls"
+        write_config(cfg)
+        notes = apply_profiles(cfg["gaming_boost"], cfg["meeting_stabilizer"])
+        snap = build_snapshot(with_ping=False)
+        snap["message"] = "; ".join(notes)
+        print(json.dumps(snap), flush=True)
         return 0
 
     if args.boost:
@@ -376,12 +798,23 @@ def main() -> int:
         print(json.dumps(snap), flush=True)
         return 0
 
-    if args.dns:
+    if args.dns or args.private_dns:
         ensure_root(sys.argv[1:])
+        if args.private_dns == "on" and subprocess.run(["systemctl", "-q", "is-active", "systemd-resolved"]).returncode:
+            print("Private DNS needs the system resolver, which isn't running.", file=sys.stderr)
+            return 1
         cfg = read_config()
-        cfg["dns_mode"] = args.dns
+        if args.private_dns:
+            cfg["private_dns"] = args.private_dns == "on"
+            if cfg["private_dns"] and cfg["dns_mode"] == "auto":
+                cfg["dns_mode"], cfg["dns_was_auto"] = PRIVATE_DEFAULT, True
+            elif not cfg["private_dns"] and cfg["dns_was_auto"]:
+                cfg["dns_mode"], cfg["dns_was_auto"] = "auto", False
+        if args.dns:
+            cfg["dns_mode"], cfg["dns_was_auto"] = args.dns, False
+        cfg["private_dns"] = cfg["private_dns"] and cfg["dns_mode"] != "auto"
         write_config(cfg)
-        msg = apply_dns_profile(args.dns)
+        msg = apply_dns_profile(cfg)
         snap = build_snapshot(with_ping=False)
         snap["message"] = msg
         print(json.dumps(snap), flush=True)
@@ -393,7 +826,9 @@ def main() -> int:
     print(f"  * Congestion/Qdisc  : {snap['congestion_control']} / {snap['active_qdisc']}")
     print(f"  * Meeting Stabilizer: {'ON (Zoom/Meet/Teams priority)' if snap['meeting_stabilizer'] else 'OFF'}")
     print(f"  * Gaming Booster    : {'ON (low-latency)' if snap['gaming_boost'] else 'OFF (high-throughput)'}")
-    print(f"  * DNS Profile       : {snap['dns_label']}")
+    print(f"  * DNS Profile       : {snap['dns_label']}" + (", private" if snap["private_dns_active"] else ", private DNS paused on this network" if snap["private_dns"] else ""))
+    print(f"  * Repair by itself  : {'ON' if snap['auto_repair'] else 'OFF'}")
+    print(f"  * Firewall          : {'ON' if snap['firewall_active'] else 'OFF'}" + (f" (open: {', '.join(snap['open_ports'])})" if snap["open_ports"] else ""))
     if snap["ping_ms"] is not None:
         print(f"  * Latency/Jitter  : {snap['ping_ms']} ms avg / {snap['jitter_ms']} ms jitter")
     return 0

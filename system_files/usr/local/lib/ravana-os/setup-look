@@ -1,0 +1,20 @@
+#!/bin/sh
+# Puts Ravana's names, icons and lock screen in place. Safe to run again.
+set -eu
+/usr/local/lib/ravana-os/name-apps
+
+# The lock screen drawing belongs to plasma-desktop. A diversion keeps the
+# original beside it, so package updates neither undo ours nor fail.
+ours=/usr/share/ravana-os/lockscreen/LockScreenUi.qml
+theirs=/usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/LockScreenUi.qml
+if [ -f "$ours" ] && [ -d "${theirs%/*}" ]; then
+    dpkg-divert --quiet --local --rename --divert "$theirs.plasma" --add "$theirs"
+    install -m 0644 "$ours" "$theirs"
+fi
+
+# The start menu uses 10_ravana_linux, which runs Debian's file with the name put right
+if [ -f /etc/grub.d/10_linux ] && [ -x /etc/grub.d/10_ravana_linux ]; then
+    dpkg-statoverride --list /etc/grub.d/10_linux >/dev/null 2>&1 \
+        || dpkg-statoverride --add root root 0644 /etc/grub.d/10_linux
+    chmod 0644 /etc/grub.d/10_linux
+fi

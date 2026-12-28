@@ -1,0 +1,37 @@
+# The look and words of the Ravana OS installer.
+---
+componentName:   ravana
+welcomeStyleCalamares: false
+welcomeExpandingLogo: false
+windowExpanding: normal
+windowSize: 1000px,680px
+windowPlacement: center
+
+strings:
+    productName:         Ravana OS
+    shortProductName:    Ravana OS
+    version:             "1.0"
+    shortVersion:        "1.0"
+    versionedName:       "Ravana OS 1.0"
+    shortVersionedName:  "Ravana OS 1.0"
+    bootloaderEntryName: Ravana OS
+    productUrl:          https://github.com/akilaisadev/ravana-os
+    supportUrl:          https://github.com/akilaisadev/ravana-os/issues
+    knownIssuesUrl:      https://github.com/akilaisadev/ravana-os/issues
+    releaseNotesUrl:     https://github.com/akilaisadev/ravana-os/releases
+
+sidebar: qml,left
+navigation: widget
+
+images:
+    productLogo:         "crown.png"
+    productIcon:         "crown.png"
+
+slideshow:               "show.qml"
+slideshowAPI: 2
+
+style:
+   SidebarBackground:        "#ECECEF"
+   SidebarText:              "#585861"
+   SidebarTextCurrent:       "#18181B"
+   SidebarBackgroundCurrent: "#ECECEF"

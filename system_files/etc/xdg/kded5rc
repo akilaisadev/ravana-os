@@ -1,0 +1,9 @@
+# Plasma 6 still reads this file under its old name (kded5rc)
+[Module-appmenu]
+autoload=false
+
+[Module-baloosearchmodule]
+autoload=false
+
+[Module-donationmessage]
+autoload=false

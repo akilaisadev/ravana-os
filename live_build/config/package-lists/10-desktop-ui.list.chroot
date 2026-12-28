@@ -20,6 +20,8 @@ kinfocenter
 plasma-systemmonitor
 plasma-disks
 plasma-nm
+# opens the password store with the sign-in password, so no setup window appears
+libpam-kwallet5
 plasma-pa
 bluedevil
 polkit-kde-agent-1
@@ -28,6 +30,11 @@ xdg-desktop-portal-gtk
 konsole
 dolphin
 pcmanfm-qt
+# Files needs these for the trash, phones, and shared folders
+xdg-user-dirs
+gvfs
+gvfs-backends
+gvfs-fuse
 fsearch
 kate
 ark
@@ -40,9 +47,73 @@ papirus-icon-theme
 fonts-inter
 fonts-jetbrains-mono
 fonts-noto-color-emoji
+# every other script (Sinhala, Tamil, Chinese and more), so no page shows empty boxes
+fonts-noto-core
+fonts-noto-cjk
 libnotify-bin
 plymouth
 plymouth-themes
 qml6-module-qtquick-effects
 qml6-module-qtquick-shapes
-firefox-esr
+fonts-liberation
+
+# App store: Flathub and Debian apps, and the window that opens a downloaded .deb or .flatpakref
+plasma-discover
+plasma-discover-backend-flatpak
+plasma-discover-backend-fwupd
+kde-config-flatpak
+# Everyday files that nothing opened before: video, music, 7z, rar, webp, tiff, and previews of videos and PDFs
+haruna
+kcalc
+7zip
+unrar
+qt6-image-formats-plugins
+kdegraphics-thumbnailers
+ffmpegthumbs
+# Older AppImages need FUSE 2
+libfuse2t64
+# Printers found by themselves, by Wi-Fi and USB. Without cups-browsed: it was remotely attackable in 2024 and isn't needed.
+cups
+cups-filters
+print-manager
+avahi-daemon
+ipp-usb
+# Sound that doesn't stutter under load, and the speaker layouts of newer laptops
+rtkit
+alsa-ucm-conf
+# Video decoding on the graphics card, and game controllers for Steam
+mesa-va-drivers
+intel-media-va-driver
+i965-va-driver
+steam-devices
+# Office files, with the fonts Word documents expect. Debian ships security fixes for it.
+libreoffice-writer
+libreoffice-calc
+libreoffice-impress
+libreoffice-kf6
+libreoffice-style-breeze
+hunspell-en-us
+fonts-crosextra-carlito
+fonts-crosextra-caladea
+# Scanners on Wi-Fi and USB, most without a driver
+skanpage
+libsane1
+sane-airscan
+# Reads the screen aloud (Meta+Alt+S). Nothing of it runs until it is switched on.
+orca
+speech-dispatcher
+speech-dispatcher-espeak-ng
+speech-dispatcher-audio-plugins
+espeak-ng
+# Typing Chinese, Japanese, Korean, Vietnamese and Indian languages. Runs only after choosing one in Typing.
+fcitx5
+fcitx5-pinyin
+fcitx5-chewing
+fcitx5-mozc
+fcitx5-hangul
+fcitx5-unikey
+fcitx5-m17n
+fcitx5-sayura
+fcitx5-frontend-gtk3
+fcitx5-frontend-gtk4
+fcitx5-frontend-qt6

@@ -1,0 +1,216 @@
+#!/usr/bin/python3 -I
+"""Opens files that need a word first: AppImages, and files whose app is not installed yet."""
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, "/usr/share/ravana-os/ui")
+sys.dont_write_bytecode = True
+
+OWN_ID = "ravana-open.desktop"
+ALLOWED = Path.home() / ".local/share/ravana/allowed-apps.json"
+APPIMAGE = "application/vnd.appimage"
+
+# file type pattern: (what to say, app that opens it, id in the store, more to know)
+NEEDS = [
+    (r"application/(x-ms-dos-executable|x-msdos-program|x-msdownload|x-msi|vnd\.microsoft\.portable-executable)",
+     "Windows apps open with {app}", "Bottles", "com.usebottles.bottles",
+     "It runs many Windows apps, but not all of them. Open only files you trust: a harmful Windows app can still reach your files."),
+    (r"application/(msword|rtf|vnd\.(ms-|openxmlformats|oasis\.opendocument).*)|text/rtf",
+     "Office files open with {app}", "LibreOffice", "org.libreoffice.LibreOffice",
+     "It opens and saves Word, Excel and PowerPoint files too."),
+    (r"application/x-bittorrent", "Torrents open with {app}", "qBittorrent", "org.qbittorrent.qBittorrent", ""),
+]
+
+
+def is_appimage(path: Path) -> bool:
+    """The name can lie, so look at the file: a program with "AI" and the AppImage version behind its header."""
+    try:
+        with path.open("rb") as f:
+            head = f.read(11)
+    except OSError:
+        return False
+    return head[:4] == b"\x7fELF" and head[8:10] == b"AI" and head[10] in (1, 2)
+
+
+def need_for(mime: str) -> tuple | None:
+    return next((n for n in NEEDS if re.fullmatch(n[0], mime)), None)
+
+
+def fingerprint(path: Path) -> list[int]:
+    st = path.stat()
+    return [st.st_ino, st.st_size, st.st_mtime_ns]
+
+
+def read_allowed() -> dict:
+    try:
+        data = json.loads(ALLOWED.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def is_allowed(path: Path) -> bool:
+    """Allowed before, and still the same file. A replaced file is asked about again."""
+    return read_allowed().get(str(path)) == fingerprint(path) and os.access(path, os.X_OK)
+
+
+def allow(path: Path) -> None:
+    path.chmod(path.stat().st_mode | 0o100)
+    if not os.access(path, os.X_OK):  # some USB drives and shared folders never run anything
+        raise PermissionError(path)
+    data = {p: f for p, f in read_allowed().items() if os.path.exists(p)}
+    data[str(path)] = fingerprint(path)
+    ALLOWED.parent.mkdir(parents=True, exist_ok=True)
+    new = ALLOWED.with_suffix(".new")
+    new.write_text(json.dumps(data), encoding="utf-8")
+    new.replace(ALLOWED)
+
+
+def data_dirs() -> list[Path]:
+    home = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local/share")
+    return [Path(d) for d in [home, *(os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")] if d]
+
+
+def other_app(mimes: list[str]) -> Path | None:
+    """An installed app for this type. Once there is one, this window has nothing to say."""
+    for mime in mimes:
+        for base in data_dirs():
+            try:
+                lines = (base / "applications/mimeinfo.cache").read_text(encoding="utf-8", errors="replace").splitlines()
+            except OSError:
+                continue
+            for line in lines:
+                if line.startswith(mime + "="):
+                    for app in filter(None, line.split("=", 1)[1].split(";")):
+                        found = next((d / "applications" / app for d in data_dirs() if (d / "applications" / app).is_file()), None)
+                        if app != OWN_ID and found:
+                            return found
+    return None
+
+
+def run_appimage(path: Path) -> int:
+    # its own group of processes, so the desktop can tell it apart from the file manager
+    name = re.sub(r"[^A-Za-z0-9_]", "_", path.stem)[:60]
+    try:
+        subprocess.Popen(
+            ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--slice=app.slice", f"--unit=app-{name}-{os.getpid()}.scope", "--", str(path)],
+            cwd=Path.home(), stdin=subprocess.DEVNULL, start_new_session=True)
+        return 0
+    except OSError as exc:
+        print(f"Could not start {path.name}: {exc}", file=sys.stderr)
+        return 1
+
+
+def ask(headline: str, text: str, detail: str, yes: str, glyph: str) -> bool:
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtGui import QFont, QGuiApplication, QIcon
+    from PyQt6.QtWidgets import QApplication, QDialog, QHBoxLayout, QLayout, QVBoxLayout
+
+    import ravana_ui as ui
+
+    app = QApplication(["ravana-open"])
+    app.setApplicationName("Open")
+    app.setDesktopFileName("ravana-open")
+    font = QFont("Inter")
+    font.setPixelSize(13)
+    app.setFont(font)
+    light = QGuiApplication.styleHints().colorScheme() == Qt.ColorScheme.Light
+    ui.colors.update(ui.LIGHT if light else ui.DARK)
+    app.setStyleSheet(ui.stylesheet())
+
+    win = QDialog()
+    win.setWindowTitle(ui.tr("Open"))
+    win.setWindowIcon(QIcon(ui.LOGO_PATH))
+    lay = QVBoxLayout(win)
+    lay.setSizeConstraint(QLayout.SizeConstraint.SetFixedSize)
+    lay.setContentsMargins(24, 20, 24, 20)
+    lay.setSpacing(12)
+    head = QHBoxLayout()
+    head.setSpacing(14)
+    head.addWidget(ui.Glyph(glyph), 0, Qt.AlignmentFlag.AlignTop)
+    title = ui.label(headline, "RowTitle", wrap=True)
+    title.setFixedWidth(374)
+    head.addWidget(title, 1)
+    lay.addLayout(head)
+    lay.addWidget(ui.label(text, wrap=True))
+    if detail:
+        lay.addWidget(ui.label(detail, wrap=True))
+    row = QHBoxLayout()
+    row.setSpacing(8)
+    row.addStretch(1)
+    no = ui.button("Cancel", on_click=win.reject)
+    ok = ui.button(yes, "Primary", on_click=win.accept)
+    no.setAutoDefault(True)
+    no.setDefault(True)  # Enter must not start an unknown app
+    ok.setAutoDefault(False)
+    row.addWidget(no)
+    row.addWidget(ok)
+    lay.addSpacing(4)
+    lay.addLayout(row)
+    no.setFocus()
+    return win.exec() == QDialog.DialogCode.Accepted
+
+
+def tr(text: str) -> str:
+    import ravana_ui
+    return ravana_ui.tr(text)
+
+
+def short(name: str, limit: int = 60) -> str:
+    # breaks for long names without spaces, and no hidden direction marks that disguise a file's ending
+    name = "".join(ch for ch in name if ch.isprintable())
+    return name if len(name) <= limit else name[: limit - 13] + "…" + name[-12:]
+
+
+def main() -> int:
+    if len(sys.argv) != 2:
+        print("Usage: ravana-open FILE", file=sys.stderr)
+        return 2
+    path = Path(os.path.realpath(sys.argv[1]))
+    if not path.is_file():
+        print(f"No such file: {path}", file=sys.stderr)
+        return 1
+
+    if is_appimage(path):
+        if is_allowed(path):
+            return run_appimage(path)
+        if not ask(tr("Open “{file}”?").format(file=short(path.name)),
+                   "This app didn't come from the Store, so nobody has checked it. It can read your files and use the internet.",
+                   "Open it only if you trust the place you got it from.", "Open", "shield"):
+            return 0
+        try:
+            allow(path)
+        except OSError:
+            ask("This app can't be opened from here", "The folder it is in doesn't allow apps to run. Move it to your Home folder and try again.",
+                "", "OK", "shield")
+            return 1
+        return run_appimage(path)
+
+    from PyQt6.QtCore import QMimeDatabase
+
+    kind = QMimeDatabase().mimeTypeForFile(str(path))
+    mimes = [kind.name(), *kind.aliases()]
+    app = other_app(mimes)
+    if app:
+        return subprocess.run(["gio", "launch", str(app), str(path)]).returncode
+    need = next((n for n in map(need_for, mimes) if n), None)
+    if not need:
+        if ask("No app opens this file yet",
+               tr("“{file}” is a file of the type “{type}”. Look for an app in the Store.").format(file=short(path.name), type=kind.comment()), "", "Open the Store", "apps"):
+            subprocess.Popen(["gio", "launch", "/usr/share/applications/org.kde.discover.desktop"], start_new_session=True)
+        return 0
+    _, what, name, store_id, more = need
+    if ask(tr(what).format(app=name), tr("“{file}” needs {app}, a free app from the Store.").format(file=short(path.name), app=name), more,
+           tr("Get {app}").format(app=name), "apps"):
+        subprocess.Popen(["xdg-open", f"appstream://{store_id}"], start_new_session=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

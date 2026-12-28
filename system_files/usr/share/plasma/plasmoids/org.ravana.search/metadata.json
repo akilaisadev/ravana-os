@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "NVYLO" }],
+        "Category": "Application Launchers",
+        "Description": "Find an app, a file or a setting",
+        "Icon": "search",
+        "Id": "org.ravana.search",
+        "License": "GPL-2.0-or-later",
+        "Name": "Ravana Search"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": ["org.kde.plasma.launchermenu"]
+}

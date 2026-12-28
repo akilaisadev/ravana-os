@@ -1,14 +1,17 @@
 {
     "KPackageStructure": "Plasma/LookAndFeel",
     "KPlugin": {
-        "Authors": [{ "Name": "Ravana OS" }],
+        "Authors": [
+            {
+                "Name": "NVYLO"
+            }
+        ],
         "Category": "",
-        "Description": "Ravana OS desktop: top bar, floating dock, crimson accents",
+        "Description": "Charcoal, easy on the eyes",
         "Id": "org.ravana.desktop",
         "License": "GPL-2.0-or-later",
-        "Name": "Ravana",
-        "Version": "0.1",
-        "Website": "https://github.com/opensause-com/ravana-os"
+        "Name": "Ravana Night"
     },
+    "Keywords": "Desktop;Workspace;Appearance;Look and Feel;",
     "X-Plasma-APIVersion": "2"
 }

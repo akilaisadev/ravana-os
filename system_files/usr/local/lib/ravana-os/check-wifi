@@ -1,0 +1,10 @@
+#!/bin/sh
+# Does the router still answer over Wi-Fi? One small packet that never leaves the home network.
+# shellcheck disable=SC2046
+set -- $(ip -4 route show default | sed -n '1s/^default via \([0-9.]*\) dev \([^ ]*\).*/\1 \2/p')
+[ -n "${2:-}" ] && [ -d "/sys/class/net/$2/wireless" ] || exit 0
+ping -n -q -c 1 -W 2 -I "$2" "$1" >/dev/null 2>&1 && exit 0
+if [ "$(cat /run/ravana-quiet-router 2>/dev/null)" = "$1" ]; then
+    case "$(ip neigh show to "$1" dev "$2")" in *FAILED*|*INCOMPLETE*) ;; *) exit 0 ;; esac
+fi
+exec systemctl start --no-block ravana-net-repair.service

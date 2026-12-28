@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=Open
+Name[de]=Öffnen
+Name[es]=Abrir
+Name[fr]=Ouvrir
+Name[pt_BR]=Abrir
+Name[si]=විවෘත කරන්න
+Name[zh_CN]=打开
+Comment=Opens AppImages, and finds the right app for files that have none yet
+Exec=/usr/local/bin/ravana-open %f
+Icon=ravana-install
+Terminal=false
+NoDisplay=true
+InitialPreference=0
+MimeType=application/vnd.appimage;application/x-iso9660-appimage;application/x-ms-dos-executable;application/x-msdos-program;application/x-msdownload;application/x-msi;application/vnd.microsoft.portable-executable;application/msword;application/rtf;application/vnd.ms-excel;application/vnd.ms-powerpoint;application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.openxmlformats-officedocument.presentationml.presentation;application/vnd.oasis.opendocument.text;application/vnd.oasis.opendocument.spreadsheet;application/vnd.oasis.opendocument.presentation;application/x-bittorrent;

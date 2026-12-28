@@ -1,0 +1,2 @@
+# New versions of Peach Browser. To stop them, put a # in front of the line.
+deb [arch=amd64 signed-by=/usr/share/keyrings/peach-browser-keyring.gpg] https://github.com/NVYLO-com/peach-browser/releases/download stable/

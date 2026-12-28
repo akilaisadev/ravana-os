@@ -1,0 +1,15 @@
+#!/bin/sh
+# Adds "Go back to an earlier state" to the start menu. ravana-undo keeps the list itself.
+[ "$(findmnt -no FSTYPE /)" = btrfs ] && [ "$(findmnt -no FSROOT /)" = /@ ] || exit 0
+uuid="$(findmnt -no UUID /)"
+[ -n "$uuid" ] || exit 0
+# A submenu starts with empty variables, so it has to look for the disk itself
+cat <<CFG
+search --no-floppy --fs-uuid --set=ravana_disk $uuid
+if [ -s (\$ravana_disk)/@undo/menu.cfg ]; then
+	submenu 'Go back to an earlier state' --class recovery {
+		search --no-floppy --fs-uuid --set=ravana_disk $uuid
+		source (\$ravana_disk)/@undo/menu.cfg
+	}
+fi
+CFG

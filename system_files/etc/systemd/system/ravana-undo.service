@@ -1,0 +1,14 @@
+[Unit]
+Description=Ravana OS list of earlier states
+ConditionPathExists=!/run/live/medium
+ConditionPathIsMountPoint=/home
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/ravana-undo refresh
+Nice=15
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=multi-user.target

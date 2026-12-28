@@ -1,0 +1,19 @@
+# Ctrl+Space goes to the next language, and back to the keyboard after the last one
+[Hotkey]
+EnumerateWithTriggerKeys=False
+EnumerateSkipFirst=False
+AltTriggerKeys=
+EnumerateGroupForwardKeys=
+EnumerateGroupBackwardKeys=
+
+[Hotkey/TriggerKeys]
+
+[Hotkey/EnumerateForwardKeys]
+0=Control+space
+
+[Hotkey/EnumerateBackwardKeys]
+0=Control+Shift+space
+
+[Behavior]
+ActiveByDefault=False
+ShareInputState=No

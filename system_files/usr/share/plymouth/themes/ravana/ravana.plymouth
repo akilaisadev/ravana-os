@@ -1,6 +1,6 @@
 [Plymouth Theme]
 Name=Ravana
-Description=Ravana OS boot: true black, crystal crown, thin pill progress bar
+Description=The crown, and ten bars that wake as the computer starts
 ModuleName=script
 
 [script]

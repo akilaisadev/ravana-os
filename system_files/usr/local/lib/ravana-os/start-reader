@@ -1,0 +1,5 @@
+#!/bin/sh
+# "Ravana OS with screen reader" in the USB start menu
+grep -qw ravana.reader /proc/cmdline || exit 0
+gsettings set org.gnome.desktop.a11y.applications screen-reader-enabled true
+exec orca

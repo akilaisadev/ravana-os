@@ -68,8 +68,8 @@ Color=161,161,170
 Color=255,255,255
 
 [General]
-Blur=true
+Blur=false
 ColorRandomization=false
 Description=Ravana Dark
-Opacity=0.88
+Opacity=1
 Wallpaper=

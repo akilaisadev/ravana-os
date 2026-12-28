@@ -1,0 +1,9 @@
+[Unit]
+Description=Pack away what the desktop only needed to start
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/ravana-os/rest --desktop
+Slice=background.slice
+Nice=15
+TimeoutStartSec=60

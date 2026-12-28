@@ -1,70 +1,59 @@
-// Ravana OS Plasma 6 sleek macOS-style layout:
-// - Crisp top bar (Ravana crown launcher, global app menu, spacer, system tray, date+time)
-// - Centered floating bottom dock with auto-dodge + Trash
+// Ravana OS desktop: the ten blades, and one solid bar at the bottom.
+//   left: search and apps   middle: the crown (ten spaces)   right: status and time
 
 var ds = desktopsForActivity(currentActivity());
 for (var i = 0; i < ds.length; i++) {
-    ds[i].wallpaperPlugin = "org.kde.image";
-    ds[i].currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];
-    ds[i].writeConfig("Image", "file:///usr/share/wallpapers/Ravana/");
+    ds[i].wallpaperPlugin = "org.ravana.ten";
 }
 
-// ---- Top bar ----
 var bar = new Panel;
-bar.location = "top";
-bar.height = Math.round(gridUnit * 1.75);
-bar.floating = true;
+bar.location = "bottom";
+bar.height = 56;
+bar.floating = false;
+bar.opacity = "opaque";
 
-var launcher = bar.addWidget("org.kde.plasma.kickoff");
-launcher.currentConfigGroup = ["General"];
-launcher.writeConfig("icon", "ravana-logo");
-launcher.writeConfig("favoritesPortedToKAstats", true);
-launcher.writeConfig("favorites", [
-    "install-ravana.desktop",
-    "ravana-update.desktop",
-    "ravana-network.desktop",
-    "pcmanfm-qt.desktop",
-    "io.github.cboxdoerfer.FSearch.desktop",
-    "org.kde.konsole.desktop",
-    "firefox-esr.desktop",
-    "org.kde.kate.desktop",
-    "org.kde.plasma-systemmonitor.desktop",
-    "systemsettings.desktop"
-].join(","));
+bar.addWidget("org.ravana.search");
 
-bar.addWidget("org.kde.plasma.appmenu");
+var tasks = bar.addWidget("org.kde.plasma.icontasks");
+tasks.currentConfigGroup = ["General"];
+tasks.writeConfig("launchers", [
+    "applications:peach-browser.desktop",
+    "applications:pcmanfm-qt.desktop",
+    "applications:org.kde.konsole.desktop",
+    "applications:org.kde.kate.desktop",
+    "applications:systemsettings.desktop"
+]);
+tasks.writeConfig("indicateAudioStreams", true);
+tasks.writeConfig("iconSpacing", 1);
+tasks.writeConfig("fill", false);
+tasks.writeConfig("showOnlyCurrentDesktop", true);
+
 bar.addWidget("org.kde.plasma.panelspacer");
-bar.addWidget("org.kde.plasma.systemtray");
+bar.addWidget("org.ravana.crown");
+bar.addWidget("org.kde.plasma.panelspacer");
+
+// The tray keeps icons that apps add. Network, sound, battery and the rest live
+// in the quick controls, so they are left out here instead of shown twice.
+var tray = bar.addWidget("org.kde.plasma.systemtray");
+var inside = desktopById(tray.readConfig("SystrayContainmentId"));
+if (inside) {
+    var kept = ["org.kde.plasma.notifications", "org.kde.plasma.mediacontroller", "org.kde.plasma.clipboard",
+        "org.kde.plasma.devicenotifier", "org.kde.plasma.cameraindicator", "org.kde.plasma.keyboardlayout"];
+    inside.currentConfigGroup = ["General"];
+    inside.writeConfig("extraItems", kept);
+    inside.writeConfig("knownItems", kept.concat(["org.kde.plasma.networkmanagement", "org.kde.plasma.volume", "org.kde.plasma.battery",
+        "org.kde.plasma.bluetooth", "org.kde.plasma.brightness", "org.kde.kscreen", "org.kde.plasma.manage-inputmethod"]));
+    inside.writeConfig("hiddenItems", ["org.kde.plasma.notifications", "org.kde.plasma.clipboard", "org.kde.plasma.devicenotifier"]);
+}
+bar.addWidget("org.ravana.controls");
 
 var clock = bar.addWidget("org.kde.plasma.digitalclock");
 clock.currentConfigGroup = ["Appearance"];
-clock.writeConfig("showDate", "true");
+clock.writeConfig("showDate", true);
 clock.writeConfig("dateFormat", "custom");
 clock.writeConfig("customDateFormat", "ddd d MMM");
-clock.writeConfig("dateDisplayFormat", "BesideTime");
-
-// ---- Floating bottom dock ----
-var dock = new Panel;
-dock.location = "bottom";
-dock.height = Math.round(gridUnit * 3.1);
-dock.alignment = "center";
-dock.lengthMode = "fit";
-dock.floating = true;
-dock.hiding = "dodgewindows";
-
-var tasks = dock.addWidget("org.kde.plasma.icontasks");
-tasks.currentConfigGroup = ["General"];
-tasks.writeConfig("launchers", [
-    "applications:pcmanfm-qt.desktop",
-    "applications:io.github.cboxdoerfer.FSearch.desktop",
-    "applications:firefox-esr.desktop",
-    "applications:org.kde.konsole.desktop",
-    "applications:org.kde.kate.desktop",
-    "applications:ravana-update.desktop",
-    "applications:systemsettings.desktop"
-].join(","));
-tasks.writeConfig("indicateAudioStreams", "true");
-tasks.writeConfig("iconSpacing", "2");
-
-dock.addWidget("org.kde.plasma.marginsseparator");
-dock.addWidget("org.kde.plasma.trash");
+clock.writeConfig("dateDisplayFormat", 2); // under the time
+clock.writeConfig("autoFontAndSize", false);
+clock.writeConfig("fontFamily", "Inter");
+clock.writeConfig("fontSize", 11);
+clock.writeConfig("fontWeight", 500);

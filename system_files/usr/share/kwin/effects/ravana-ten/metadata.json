@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "KWin/Effect",
+    "KPlugin": {
+        "Authors": [{ "Name": "NVYLO" }],
+        "Category": "Window Management",
+        "Description": "See all ten spaces at once, with the current one open in the middle",
+        "EnabledByDefault": true,
+        "Icon": "ravana-logo",
+        "Id": "ravana-ten",
+        "License": "GPL-2.0-or-later",
+        "Name": "Ravana Ten Spaces"
+    },
+    "X-KDE-Ordering": 60,
+    "X-Plasma-API": "declarativescript"
+}

@@ -1,704 +1,416 @@
-#!/usr/bin/env python3
-"""Ravana OS Update Center — Sleek obsidian/crimson PyQt6 GUI."""
+#!/usr/bin/python3 -I
+"""Ravana OS Update Center."""
 from __future__ import annotations
 
-import json
+import re
 import sys
-from pathlib import Path
+import time
+from datetime import datetime
 
-from PyQt6.QtCore import QProcess, Qt, QTimer
-from PyQt6.QtGui import QIcon, QPixmap
-from PyQt6.QtWidgets import (
-    QApplication,
-    QComboBox,
-    QFrame,
-    QHBoxLayout,
-    QLabel,
-    QMainWindow,
-    QMessageBox,
-    QPlainTextEdit,
-    QProgressBar,
-    QPushButton,
-    QScrollArea,
-    QVBoxLayout,
-    QWidget,
+sys.path.insert(0, "/usr/share/ravana-os/ui")
+sys.dont_write_bytecode = True
+
+from PyQt6.QtCore import QTimer
+from PyQt6.QtWidgets import QHBoxLayout, QMessageBox, QPlainTextEdit, QVBoxLayout, QWidget
+
+from ravana_ui import (
+    Backend, Group, Progress, Row, Segmented, Switch, Window, button, label, menu_button, run_app, tr,
 )
 
 BACKEND = "/usr/local/bin/ravana-update"
-LOGO_PATH = "/usr/share/icons/hicolor/128x128/apps/ravana-logo.png"
-OS_ICON_PATH = "/usr/share/icons/hicolor/256x256/apps/ravana-os.png"
-
-STYLESHEET = """
-QMainWindow, QWidget#Root {
-    background-color: #0B0C10;
-    color: #F5F5F7;
-    font-family: "Inter", "Noto Sans", sans-serif;
-    font-size: 13px;
-}
-QScrollArea {
-    border: none;
-    background: transparent;
-}
-QScrollBar:vertical {
-    background: transparent;
-    width: 6px;
-    margin: 2px 0;
-}
-QScrollBar::handle:vertical {
-    background: #2C2F40;
-    border-radius: 3px;
-    min-height: 24px;
-}
-QScrollBar::handle:vertical:hover {
-    background: #E8274B;
-}
-QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
-    height: 0px;
-}
-QFrame#GlassCard {
-    background-color: #13141B;
-    border: 1px solid #232533;
-    border-top-color: #2E3142;
-    border-radius: 14px;
-}
-QFrame#HeroCard {
-    background-color: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #1B131B, stop:1 #12141C);
-    border: 1px solid #381F2C;
-    border-top-color: #4D273A;
-    border-radius: 16px;
-}
-QLabel#Muted {
-    color: #9CA3AF;
-    font-size: 12px;
-}
-QLabel#SectionTitle {
-    font-size: 15px;
-    font-weight: 600;
-    color: #F5F5F7;
-}
-QLabel#HeroTitle {
-    font-size: 20px;
-    font-weight: 700;
-    color: #FFFFFF;
-}
-QLabel#BadgeOk {
-    background-color: #163024;
-    color: #4ADE80;
-    border: 1px solid #22543D;
-    border-radius: 10px;
-    padding: 4px 11px;
-    font-weight: 600;
-    font-size: 12px;
-}
-QLabel#BadgeUpdate {
-    background-color: #3B1620;
-    color: #FF6B81;
-    border: 1px solid #6E1F33;
-    border-radius: 10px;
-    padding: 4px 11px;
-    font-weight: 600;
-    font-size: 12px;
-}
-QLabel#BadgePaused {
-    background-color: #332714;
-    color: #FBBF24;
-    border: 1px solid #664D1E;
-    border-radius: 10px;
-    padding: 4px 11px;
-    font-weight: 600;
-    font-size: 12px;
-}
-QPushButton {
-    background-color: #212432;
-    color: #F5F5F7;
-    border: 1px solid #32364A;
-    border-radius: 9px;
-    padding: 8px 16px;
-    font-weight: 600;
-}
-QPushButton:hover {
-    background-color: #2B2F40;
-    border-color: #454A64;
-}
-QPushButton:disabled {
-    background-color: #191B24;
-    color: #6B7280;
-    border-color: #232634;
-}
-QPushButton#PrimaryBtn {
-    background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #E8274B, stop:1 #D21F3C);
-    color: #FFFFFF;
-    border: 1px solid #FF4D6D;
-}
-QPushButton#PrimaryBtn:hover {
-    background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #FF3D61, stop:1 #E8274B);
-}
-QPushButton#PrimaryBtn:disabled {
-    background-color: #361720;
-    color: #9CA3AF;
-    border-color: #481E2B;
-}
-QPushButton#SubtleLink {
-    background: transparent;
-    border: none;
-    color: #FF5A76;
-    padding: 2px 4px;
-    font-weight: 500;
-}
-QPushButton#SubtleLink:hover {
-    color: #FF8AA0;
-}
-QProgressBar {
-    background-color: #0A0B0F;
-    border: 1px solid #232533;
-    border-radius: 5px;
-    height: 10px;
-    text-align: center;
-    color: transparent;
-}
-QProgressBar::chunk {
-    background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #E8274B, stop:1 #FF5A76);
-    border-radius: 4px;
-}
-QComboBox {
-    background-color: #1E202C;
-    color: #F5F5F7;
-    border: 1px solid #32364A;
-    border-radius: 8px;
-    padding: 6px 12px;
-    min-width: 150px;
-}
-QComboBox QAbstractItemView {
-    background-color: #1B1D27;
-    color: #F5F5F7;
-    selection-background-color: #D21F3C;
-    border: 1px solid #32364A;
-}
-QPlainTextEdit {
-    background-color: #0B0C10;
-    color: #CBD5E1;
-    border: 1px solid #232634;
-    border-radius: 10px;
-    padding: 8px;
-    font-family: "JetBrains Mono", monospace;
-    font-size: 11px;
-}
-"""
+UNDO = "/usr/local/bin/ravana-undo"
+SHOWN = 4  # saves on screen before "Show all"
 
 
-class GlassCard(QFrame):
-    def __init__(self, obj_name: str = "GlassCard") -> None:
-        super().__init__()
-        self.setObjectName(obj_name)
+def when(stamp: int) -> str:
+    then, now = time.localtime(stamp), time.localtime()
+    clock = time.strftime("%H:%M", then)
+    if then[:3] == now[:3]:
+        return tr("Today, {time}").format(time=clock)
+    if then[:3] == time.localtime(time.time() - 86400)[:3]:
+        return tr("Yesterday, {time}").format(time=clock)
+    return time.strftime(tr("%-d %B, %H:%M") if then[0] == now[0] else tr("%-d %B %Y, %H:%M"), then)
 
 
-class RavanaUpdateCenter(QMainWindow):
+def reason(text: str) -> str:
+    """Why the system was saved. The words come from ravana-update and ravana-undo."""
+    if hit := re.fullmatch(r"Before (\d+) system updates", text):
+        return tr("Before {n} system updates").format(n=hit[1])
+    if hit := re.fullmatch(r"Before Ravana OS (\S+)", text):
+        return tr("Before Ravana OS {version}").format(version=hit[1])
+    return tr(text)
+
+
+class UpdateCenter(Window):
     def __init__(self) -> None:
-        super().__init__()
-        self.setWindowTitle("Ravana OS Update Center")
-        self.resize(880, 750)
-        self.setMinimumSize(780, 620)
-        if Path(LOGO_PATH).exists():
-            self.setWindowIcon(QIcon(LOGO_PATH))
-
-        self.proc: QProcess | None = None
-        self.snap_proc: QProcess | None = None
-        self.stdout_buf = ""
-        self.snap_buf = ""
-        self.busy = False
-        self.cancelled_by_user = False
-        self.last_log_line = ""
+        super().__init__("Ravana OS Update", (800, 800))
         self.snapshot: dict = {}
+        self.busy = False
+        self.cancellable = False
+        self.cancelled = False
+        self.last_line = ""
 
-        root = QWidget()
-        root.setObjectName("Root")
-        self.setCentralWidget(root)
-        outer = QVBoxLayout(root)
-        outer.setContentsMargins(20, 18, 20, 18)
-        outer.setSpacing(14)
+        self.reader = Backend(self, BACKEND)
+        self.reader.received.connect(self.show_snapshot)
+        self.reader.finished.connect(self.reader_done)
+        self.task = Backend(self, BACKEND)
+        self.task.received.connect(self.on_event)
+        self.task.printed.connect(self.log)
+        self.task.finished.connect(self.on_finished)
 
-        # ---- Header / Hero Card ----
-        hero = GlassCard("HeroCard")
-        hl = QHBoxLayout(hero)
-        hl.setContentsMargins(18, 16, 18, 16)
-        hl.setSpacing(14)
+        self.undo_reader = Backend(self, UNDO)
+        self.undo_reader.received.connect(self.show_saves)
+        self.undo_task = Backend(self, UNDO)
+        self.undo_task.printed.connect(self.undo_said)
+        self.undo_task.finished.connect(self.undo_done)
+        self.undo: dict = {}
+        self.undo_error = ""
+        self.all_saves = False
 
-        logo_lbl = QLabel()
-        logo_file = OS_ICON_PATH if Path(OS_ICON_PATH).exists() else LOGO_PATH
-        if Path(logo_file).exists():
-            # render at device pixels so the icon stays sharp on HiDPI screens
-            dpr = self.devicePixelRatioF()
-            pm = QPixmap(logo_file).scaled(round(52 * dpr), round(52 * dpr),
-                                           Qt.AspectRatioMode.KeepAspectRatio,
-                                           Qt.TransformationMode.SmoothTransformation)
-            pm.setDevicePixelRatio(dpr)
-            logo_lbl.setPixmap(pm)
-        hl.addWidget(logo_lbl)
+        self.btn_check = button("Check now", on_click=lambda: self.run(["--refresh-json"], "Checking for updates"))
+        self.btn_all = button("Update all", "Primary", lambda: self.run(["--apply-all"], "Updating"))
+        self.toolbar.addWidget(self.btn_check)
+        self.toolbar.addWidget(self.btn_all)
+        self.set_status("Checking")
 
-        title_col = QVBoxLayout()
-        title_col.setSpacing(3)
-        self.hero_title = QLabel("Ravana OS Update Center")
-        self.hero_title.setObjectName("HeroTitle")
-        self.hero_sub = QLabel("Connected to Ravana Servers • Checking status...")
-        self.hero_sub.setObjectName("Muted")
-        self.hero_sub.setWordWrap(True)
-        title_col.addWidget(self.hero_title)
-        title_col.addWidget(self.hero_sub)
-        hl.addLayout(title_col, 1)
-
-        self.status_badge = QLabel("Checking")
-        self.status_badge.setObjectName("BadgeOk")
-        hl.addWidget(self.status_badge)
-
-        self.btn_check = QPushButton("Check Updates")
-        self.btn_check.clicked.connect(lambda: self.run_task(["--refresh-json", "--stream"], "Checking Ravana Servers..."))
-        hl.addWidget(self.btn_check)
-
-        self.btn_update_all = QPushButton("Update All")
-        self.btn_update_all.setObjectName("PrimaryBtn")
-        self.btn_update_all.clicked.connect(lambda: self.run_task(["--apply-all", "--stream"], "Updating from Ravana Servers..."))
-        hl.addWidget(self.btn_update_all)
-        outer.addWidget(hero)
-
-        # ---- Live Progress Card ----
-        self.progress_card = GlassCard()
-        pl = QVBoxLayout(self.progress_card)
-        pl.setContentsMargins(16, 14, 16, 14)
+        # Progress: only on screen while something runs, or to explain a failure
+        self.progress = Group()
+        box = QWidget()
+        box.divider = False
+        pl = QVBoxLayout(box)
+        pl.setContentsMargins(10, 13, 10, 15)
         pl.setSpacing(8)
+        top = QHBoxLayout()
+        self.stage = label("", "RowTitle", wrap=True)
+        self.percent = label()
+        self.btn_cancel = button("Cancel", on_click=self.cancel)
+        self.btn_dismiss = button("Dismiss", on_click=self.progress.hide)
+        top.addWidget(self.stage, 1)
+        for w in (self.percent, self.btn_cancel, self.btn_dismiss):
+            top.addWidget(w)
+        self.bar = Progress()
+        self.detail = label(wrap=True)
+        pl.addLayout(top)
+        pl.addWidget(self.bar)
+        pl.addWidget(self.detail)
+        self.progress.add(box)
+        self.progress.hide()
+        self.body.addWidget(self.progress)
 
-        top_prog = QHBoxLayout()
-        self.prog_stage = QLabel("Ready")
-        self.prog_stage.setObjectName("SectionTitle")
-        self.prog_pct_lbl = QLabel("0%")
-        self.prog_pct_lbl.setObjectName("Muted")
-        self.btn_cancel = QPushButton("Cancel")
-        self.btn_cancel.clicked.connect(self.cancel_active_task)
-        self.btn_cancel.hide()
-        top_prog.addWidget(self.prog_stage, 1)
-        top_prog.addWidget(self.prog_pct_lbl)
-        top_prog.addWidget(self.btn_cancel)
-        pl.addLayout(top_prog)
+        self.btn_os = button("Update", on_click=lambda: self.run(["--apply-os"], "Updating Ravana OS"))
+        self.btn_apt = button("Update", on_click=lambda: self.run(["--apply-apt"], "Updating system packages"))
+        self.btn_apps = button("Update", on_click=lambda: self.run(["--apply-apps"], "Updating apps"))
+        self.btn_list = button("Show list", "Plain", self.toggle_list)
+        self.row_os = Row("Ravana OS", "Checking", "core", [self.btn_os])
+        self.row_apt = Row("System packages", "Checking", "package", [self.btn_list, self.btn_apt])
+        self.row_apps = Row("Apps", "Checking", "apps", [self.btn_apps])
+        self.body.addWidget(Group("Updates").add(self.row_os, self.row_apt, self.row_apps))
+        self.pkg_list = QPlainTextEdit()
+        self.pkg_list.setReadOnly(True)
+        self.pkg_list.setFixedHeight(190)
+        self.pkg_list.setAccessibleName(tr("Packages to update"))
+        self.pkg_list.hide()
+        self.body.addWidget(self.pkg_list)
 
-        self.prog_bar = QProgressBar()
-        self.prog_bar.setRange(0, 100)
-        self.prog_bar.setValue(0)
-        pl.addWidget(self.prog_bar)
+        self.sw_security = Switch("Install security fixes automatically")
+        self.sw_security.clicked.connect(
+            lambda on: self.run(["--auto-security", "on" if on else "off"], "Saving"))
+        self.schedule = Segmented("Check for updates", [
+            ("6h", "6 hours"), ("daily", "Daily"), ("weekly", "Weekly"), ("manual", "Never")])
+        self.schedule.chosen.connect(lambda mode: self.run(["--schedule", mode], "Saving"))
+        self.btn_pause = menu_button("Pause", [
+            ("For 24 hours", lambda: self.run(["--pause-hours", "24"], "Pausing")),
+            ("For 7 days", lambda: self.run(["--pause-hours", "168"], "Pausing")),
+            ("Until I resume", lambda: self.run(["--pause"], "Pausing")),
+        ])
+        self.btn_resume = button("Resume", on_click=lambda: self.run(["--resume"], "Resuming"))
+        self.row_pause = Row("Pause updates", "", "pause", [self.btn_pause, self.btn_resume])
+        self.body.addWidget(Group("Automatic updates", "Everything else waits for you to press Update.").add(
+            Row("Install security fixes automatically", "Debian and Peach only. Never restarts your PC.",
+                "shield", [self.sw_security]),
+            Row("Check for updates", "", "clock", [self.schedule]),
+            self.row_pause,
+        ))
 
-        bot_prog = QHBoxLayout()
-        self.prog_detail = QLabel("Updates download securely from Ravana Servers.")
-        self.prog_detail.setObjectName("Muted")
-        self.btn_toggle_log = QPushButton("Show Activity Log")
-        self.btn_toggle_log.setObjectName("SubtleLink")
-        self.btn_toggle_log.clicked.connect(self.toggle_log)
-        bot_prog.addWidget(self.prog_detail, 1)
-        bot_prog.addWidget(self.btn_toggle_log)
-        pl.addLayout(bot_prog)
+        self.btn_save = button("Save now", on_click=lambda: self.run_undo(["save"]))
+        self.row_save = Row("Save the system as it is now", "Reading", "save", [self.btn_save])
+        self.undo_group = Group("Go back", "Ravana OS saves itself before every update. If the PC no longer starts, "
+                                "choose \"Go back to an earlier state\" in the start menu.").add(self.row_save)
+        self.save_rows: list[QWidget] = []
+        self.body.addWidget(self.undo_group)
 
+        self.sw_newest = Switch("Support for the newest PCs")
+        self.sw_newest.clicked.connect(
+            lambda on: self.run(["--newest-hardware", "on" if on else "off"], "Preparing"))
+        self.row_newest = Row("Support for the newest PCs", "", "core", [self.sw_newest])
+        self.body.addWidget(Group("This PC").add(self.row_newest))
+
+        self.btn_log = button("Show activity", "Plain", self.toggle_log)
+        line = QHBoxLayout()
+        line.setContentsMargins(8, 0, 0, 0)
+        line.addWidget(self.btn_log)
+        line.addStretch(1)
+        self.body.addLayout(line)
         self.log_box = QPlainTextEdit()
         self.log_box.setReadOnly(True)
-        self.log_box.setMaximumHeight(120)
+        self.log_box.setFixedHeight(170)
+        self.log_box.setAccessibleName(tr("Activity"))
         self.log_box.hide()
-        pl.addWidget(self.log_box)
-        outer.addWidget(self.progress_card)
+        self.body.addWidget(self.log_box)
+        self.body.addStretch(1)
 
-        # ---- Scrollable Update Cards ----
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        body = QWidget()
-        bl = QVBoxLayout(body)
-        bl.setContentsMargins(0, 0, 0, 0)
-        bl.setSpacing(12)
+        self.refresh_controls()
+        QTimer.singleShot(60, lambda: self.reader.start(["--check-json"]))
+        QTimer.singleShot(60, self.read_saves)
 
-        # 1. Ravana OS Release Card
-        self.os_card = GlassCard()
-        ol = QVBoxLayout(self.os_card)
-        ol.setContentsMargins(16, 14, 16, 14)
-        ol.setSpacing(6)
-        oh = QHBoxLayout()
-        o_title = QLabel("Ravana OS Core")
-        o_title.setObjectName("SectionTitle")
-        self.os_status = QLabel("Checking...")
-        self.os_status.setObjectName("Muted")
-        self.btn_os = QPushButton("Update OS")
-        self.btn_os.setObjectName("PrimaryBtn")
-        self.btn_os.clicked.connect(lambda: self.run_task(["--apply-os", "--stream"], "Updating Ravana OS Core..."))
-        oh.addWidget(o_title)
-        oh.addSpacing(8)
-        oh.addWidget(self.os_status, 1)
-        oh.addWidget(self.btn_os)
-        ol.addLayout(oh)
-        self.os_notes = QLabel("Checks for stable Ravana OS releases from Ravana Servers.")
-        self.os_notes.setObjectName("Muted")
-        self.os_notes.setWordWrap(True)
-        ol.addWidget(self.os_notes)
-        bl.addWidget(self.os_card)
+    # ---- State ----------------------------------------------------------------
 
-        # 2. System Packages Card
-        self.apt_card = GlassCard()
-        al = QVBoxLayout(self.apt_card)
-        al.setContentsMargins(16, 14, 16, 14)
-        al.setSpacing(6)
-        ah = QHBoxLayout()
-        a_title = QLabel("System Packages")
-        a_title.setObjectName("SectionTitle")
-        self.apt_status = QLabel("Checking...")
-        self.apt_status.setObjectName("Muted")
-        self.btn_apt_details = QPushButton("View List")
-        self.btn_apt_details.setObjectName("SubtleLink")
-        self.btn_apt_details.clicked.connect(lambda: self.apt_list_box.setVisible(not self.apt_list_box.isVisible()))
-        self.btn_apt = QPushButton("Update System")
-        self.btn_apt.clicked.connect(lambda: self.run_task(["--apply-apt", "--stream"], "Updating System Packages..."))
-        ah.addWidget(a_title)
-        ah.addSpacing(8)
-        ah.addWidget(self.apt_status, 1)
-        ah.addWidget(self.btn_apt_details)
-        ah.addWidget(self.btn_apt)
-        al.addLayout(ah)
-        self.apt_list_box = QPlainTextEdit()
-        self.apt_list_box.setReadOnly(True)
-        self.apt_list_box.setMaximumHeight(110)
-        self.apt_list_box.hide()
-        al.addWidget(self.apt_list_box)
-        bl.addWidget(self.apt_card)
+    def counts(self) -> tuple[bool, int, int]:
+        s = self.snapshot
+        return bool(s.get("has_os_update")), int(s.get("apt_count", 0)), int(s.get("flatpak_count", 0))
 
-        # 3. Flatpak Apps Card
-        self.fp_card = GlassCard()
-        fl = QVBoxLayout(self.fp_card)
-        fl.setContentsMargins(16, 14, 16, 14)
-        fl.setSpacing(6)
-        fh = QHBoxLayout()
-        f_title = QLabel("Applications")
-        f_title.setObjectName("SectionTitle")
-        self.fp_status = QLabel("Checking...")
-        self.fp_status.setObjectName("Muted")
-        self.btn_apps = QPushButton("Update Apps")
-        self.btn_apps.clicked.connect(lambda: self.run_task(["--apply-apps", "--stream"], "Updating Applications..."))
-        fh.addWidget(f_title)
-        fh.addSpacing(8)
-        fh.addWidget(self.fp_status, 1)
-        fh.addWidget(self.btn_apps)
-        fl.addLayout(fh)
-        self.fp_list_lbl = QLabel("")
-        self.fp_list_lbl.setObjectName("Muted")
-        self.fp_list_lbl.setWordWrap(True)
-        self.fp_list_lbl.hide()
-        fl.addWidget(self.fp_list_lbl)
-        bl.addWidget(self.fp_card)
+    def refresh_controls(self) -> None:
+        has_os, apt, apps = self.counts()
+        ready = bool(self.snapshot) and not self.busy
+        paused = bool(self.snapshot.get("paused"))
+        self.btn_check.setEnabled(not self.busy)
+        self.btn_all.setVisible(has_os or apt > 0 or apps > 0)
+        self.btn_all.setEnabled(ready)
+        for btn, shown in ((self.btn_os, has_os), (self.btn_apt, apt > 0), (self.btn_apps, apps > 0),
+                           (self.btn_pause, not paused), (self.btn_resume, paused)):
+            btn.setVisible(shown)
+            btn.setEnabled(ready)
+        self.btn_list.setVisible(apt > 0)
+        if not apt and self.pkg_list.isVisible():
+            self.toggle_list()
+        self.sw_security.setEnabled(ready)
+        self.sw_newest.setEnabled(ready and bool(self.snapshot.get("newest_possible")) and not self.snapshot.get("live_session"))
+        self.show_undo_state()
+        self.schedule.setEnabled(ready)
 
-        # 4. Schedule & Pause Card
-        sched_card = GlassCard()
-        sl = QVBoxLayout(sched_card)
-        sl.setContentsMargins(16, 14, 16, 14)
-        sl.setSpacing(10)
-        st = QLabel("Schedule & Auto-Update Control")
-        st.setObjectName("SectionTitle")
-        sl.addWidget(st)
+    def show_snapshot(self, s: dict) -> None:
+        self.snapshot = s
+        has_os, apt, apps = self.counts()
+        current, latest = s.get("current_version", ""), s.get("latest_version", "")
+        reachable = bool(s.get("server_reachable", True))
 
-        row_sched = QHBoxLayout()
-        lbl_sched = QLabel("Check Schedule:")
-        lbl_sched.setMinimumWidth(115)
-        row_sched.addWidget(lbl_sched)
-        self.sched_combo = QComboBox()
-        self.sched_combo.addItem("Every 6 Hours", "6h")
-        self.sched_combo.addItem("Daily (Recommended)", "daily")
-        self.sched_combo.addItem("Weekly", "weekly")
-        self.sched_combo.addItem("Manual Only", "manual")
-        row_sched.addWidget(self.sched_combo, 1)
-        self.btn_save_sched = QPushButton("Save Schedule")
-        self.btn_save_sched.clicked.connect(self.apply_schedule)
-        row_sched.addWidget(self.btn_save_sched)
-        sl.addLayout(row_sched)
-
-        row_pause = QHBoxLayout()
-        lbl_pause = QLabel("Auto-Updates:")
-        lbl_pause.setMinimumWidth(115)
-        row_pause.addWidget(lbl_pause)
-        self.pause_combo = QComboBox()
-        self.pause_combo.addItem("Active (Checks On)", "active")
-        self.pause_combo.addItem("Pause 24 Hours", "24h")
-        self.pause_combo.addItem("Pause 7 Days", "7d")
-        self.pause_combo.addItem("Pause Until Resumed", "indef")
-        row_pause.addWidget(self.pause_combo, 1)
-        self.btn_apply_pause = QPushButton("Apply")
-        self.btn_apply_pause.clicked.connect(self.apply_pause_choice)
-        row_pause.addWidget(self.btn_apply_pause)
-        sl.addLayout(row_pause)
-
-        note = QLabel("Automatic checks notify you when Ravana Servers publish updates — nothing installs without your permission.")
-        note.setObjectName("Muted")
-        note.setWordWrap(True)
-        sl.addWidget(note)
-        bl.addWidget(sched_card)
-        bl.addStretch(1)
-
-        scroll.setWidget(body)
-        outer.addWidget(scroll, 1)
-
-        QTimer.singleShot(80, self.load_initial_snapshot)
-
-    def toggle_log(self) -> None:
-        vis = not self.log_box.isVisible()
-        self.log_box.setVisible(vis)
-        self.btn_toggle_log.setText("Hide Activity Log" if vis else "Show Activity Log")
-
-    def set_busy(self, busy: bool, cancellable: bool = False) -> None:
-        self.busy = busy
-        for btn in (self.btn_check, self.btn_update_all, self.btn_os, self.btn_apt, self.btn_apps, self.btn_save_sched, self.btn_apply_pause):
-            btn.setEnabled(not busy)
-        if not busy and self.snapshot:
-            has_os = bool(self.snapshot.get("has_os_update"))
-            apt_cnt = int(self.snapshot.get("apt_count", 0))
-            fp_cnt = int(self.snapshot.get("flatpak_count", 0))
-            self.btn_os.setEnabled(has_os)
-            self.btn_apt.setEnabled(apt_cnt > 0)
-            self.btn_apps.setEnabled(fp_cnt > 0)
-            self.btn_update_all.setEnabled(has_os or apt_cnt > 0 or fp_cnt > 0)
-        self.btn_cancel.setVisible(busy and cancellable)
-
-    def load_initial_snapshot(self) -> None:
-        if self.snap_proc and self.snap_proc.state() != QProcess.ProcessState.NotRunning:
-            return
-        self.snap_buf = ""
-        self.snap_proc = QProcess(self)
-        self.snap_proc.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
-        self.snap_proc.readyReadStandardOutput.connect(self.on_snapshot_output)
-        self.snap_proc.finished.connect(self.on_snapshot_finished)
-        self.snap_proc.start(BACKEND, ["--check-json"])
-
-    def on_snapshot_output(self) -> None:
-        if self.snap_proc:
-            self.snap_buf += bytes(self.snap_proc.readAllStandardOutput()).decode("utf-8", errors="replace")
-
-    def on_snapshot_finished(self, exit_code: int, _status) -> None:
-        self.on_snapshot_output()
-        if exit_code == 0 and self.snap_buf.strip():
-            try:
-                self.update_ui_from_snapshot(json.loads(self.snap_buf))
-                return
-            except json.JSONDecodeError:
-                pass
-        self.status_badge.setText("Check Needed")
-        self.status_badge.setObjectName("BadgePaused")
-        self.status_badge.style().unpolish(self.status_badge)
-        self.status_badge.style().polish(self.status_badge)
-        self.hero_sub.setText("Click Check Updates to sync with Ravana Servers.")
-
-    def update_ui_from_snapshot(self, snap: dict) -> None:
-        self.snapshot = snap
-        cur = snap.get("current_version", "1.0.0")
-        latest = snap.get("latest_version", cur)
-        has_os = bool(snap.get("has_os_update"))
-        reachable = bool(snap.get("server_reachable", True))
-        reboot_req = bool(snap.get("reboot_required", False))
-        apt_cnt = int(snap.get("apt_count", 0))
-        fp_cnt = int(snap.get("flatpak_count", 0))
-        paused = bool(snap.get("paused"))
-        sched = snap.get("schedule", "daily")
-
-        self.hero_sub.setText(f"Installed: Ravana OS v{cur}  •  Source: Ravana Servers")
-        if paused:
-            self.status_badge.setText("Paused")
-            self.status_badge.setObjectName("BadgePaused")
-        elif has_os or apt_cnt > 0 or fp_cnt > 0:
-            self.status_badge.setText("Updates Ready")
-            self.status_badge.setObjectName("BadgeUpdate")
-        elif reboot_req:
-            self.status_badge.setText("Restart Needed")
-            self.status_badge.setObjectName("BadgePaused")
+        total = int(has_os) + apt + apps
+        if total:
+            self.set_status(tr("1 update ready") if total == 1 else tr("{n} updates ready").format(n=total), "Nothing is installed until you press Update, except security fixes if you turned them on.")
+        elif s.get("reboot_required"):
+            self.set_status("Restart to finish", "Updates are installed. They take effect after a restart.", "warn")
         elif not reachable:
-            self.status_badge.setText("Offline")
-            self.status_badge.setObjectName("BadgePaused")
+            self.set_status("Can't check", "Ravana OS releases can't be reached. Check your connection.", "warn")
         else:
-            self.status_badge.setText("Up to Date")
-            self.status_badge.setObjectName("BadgeOk")
+            self.set_status("Up to date", f"Ravana OS {current}")
 
-        # OS Card
         if has_os:
-            self.os_status.setText(f"v{cur}  →  v{latest} ready from Ravana Servers")
-            self.os_notes.setText(snap.get("release_notes") or "New stable Ravana OS update available.")
-            self.btn_os.setEnabled(not self.busy)
-        elif not reachable:
-            self.os_status.setText("Unable to reach Ravana Servers")
-            self.os_notes.setText("Check your internet connection or click Check Updates to retry.")
-            self.btn_os.setEnabled(False)
+            notes = s.get("release_notes") or ""
+            self.row_os.set_detail(tr("Version {new} is ready. You have {current}.").format(new=latest, current=current) + (f"\n{notes}" if notes else ""))
         else:
-            self.os_status.setText(f"Up to date (v{cur})")
-            self.os_notes.setText(
-                "Restart recommended to apply recently installed kernel or system updates."
-                if reboot_req
-                else "No newer stable Ravana OS release pending."
-            )
-            self.btn_os.setEnabled(False)
+            self.row_os.set_detail(tr("Version {current}").format(current=current))
+        self.row_apt.set_detail(tr("1 package to update") if apt == 1 else tr("{n} packages to update").format(n=apt) if apt else "Up to date")
+        self.pkg_list.setPlainText("\n".join(
+            f"{p['name']}  {p['current']} → {p['new']}" for p in s.get("apt_packages", [])))
+        names = [str(a.get("name", "")) for a in s.get("flatpak_apps", [])]
+        listed = ", ".join(names[:4])
+        if len(names) > 4:
+            listed = tr("{names} and {n} more").format(names=listed, n=len(names) - 4)
+        self.row_apps.set_detail(listed if apps else "Up to date")
 
-        # APT Card
-        if apt_cnt > 0:
-            self.apt_status.setText(f"{apt_cnt} package update(s) ready")
-            lines = [f"{p['name']:<28} {p['current']}  →  {p['new']}" for p in snap.get("apt_packages", [])]
-            self.apt_list_box.setPlainText("\n".join(lines))
-            self.btn_apt_details.show()
-            self.btn_apt.setEnabled(not self.busy)
+        self.sw_security.setChecked(bool(s.get("auto_security")))
+        newest = bool(s.get("newest_hardware"))
+        self.sw_newest.setChecked(newest)
+        if not s.get("newest_possible", True):
+            text = "Not with the NVIDIA driver on this PC."
+        elif newest:
+            text = "On. Its updates wait for you to press Update."
         else:
-            self.apt_status.setText("All system packages up to date")
-            self.apt_list_box.clear()
-            self.apt_list_box.hide()
-            self.btn_apt_details.hide()
-            self.btn_apt.setEnabled(False)
-
-        # Flatpak Card
-        if fp_cnt > 0:
-            self.fp_status.setText(f"{fp_cnt} app update(s) ready")
-            names = [f"• {a['name']}" + (f" ({a['version']})" if a.get("version") else "") for a in snap.get("flatpak_apps", [])]
-            self.fp_list_lbl.setText("\n".join(names))
-            self.fp_list_lbl.show()
-            self.btn_apps.setEnabled(not self.busy)
+            text = "Newer Linux and graphics. Try it if Wi-Fi, sound or the screen don't work properly. Needs a restart."
+        self.row_newest.set_detail(text)
+        self.schedule.select(str(s.get("schedule", "daily")))
+        if s.get("paused") and s.get("paused_until"):
+            try:
+                until = datetime.fromisoformat(s["paused_until"]).astimezone()
+                self.row_pause.set_detail(until.strftime(tr("Paused until %A %-d %B, %H:%M")))
+            except ValueError:
+                self.row_pause.set_detail("Paused")
         else:
-            self.fp_status.setText("All apps up to date")
-            self.fp_list_lbl.hide()
-            self.btn_apps.setEnabled(False)
+            self.row_pause.set_detail("Paused until you resume" if s.get("paused") else "Stops checks and automatic fixes")
+        self.refresh_controls()
 
-        self.btn_update_all.setEnabled((not self.busy) and (has_os or apt_cnt > 0 or fp_cnt > 0))
+    def reader_done(self, code: int) -> None:
+        if not self.snapshot:
+            self.set_status("Can't check", "The update status couldn't be read. Press Check now to try again.", "warn")
+            for row in (self.row_os, self.row_apt, self.row_apps):
+                row.set_detail("Unknown")
 
-        # Sync combos accurately
-        idx = self.sched_combo.findData(sched)
-        if idx >= 0:
-            self.sched_combo.setCurrentIndex(idx)
-        if not paused:
-            self.pause_combo.setCurrentIndex(0)
-        elif snap.get("paused_until"):
-            hours = snap.get("paused_hours")
-            p_idx = self.pause_combo.findData("7d" if hours == 168 else "24h")
-            self.pause_combo.setCurrentIndex(p_idx if p_idx >= 0 else 1)
-            until_txt = str(snap["paused_until"])[:16].replace("T", " ")
-            self.status_badge.setText(f"Paused ({until_txt} UTC)")
-        else:
-            self.pause_combo.setCurrentIndex(3)
-        self.status_badge.style().unpolish(self.status_badge)
-        self.status_badge.style().polish(self.status_badge)
+    # ---- Tasks ----------------------------------------------------------------
 
-    def run_task(self, backend_args: list[str], initial_stage: str) -> None:
+    def run(self, args: list[str], stage: str) -> None:
         if self.busy:
             return
-        self.stdout_buf = ""
-        self.last_log_line = ""
-        self.cancelled_by_user = False
-        self.log_box.clear()
-        self.prog_bar.setValue(4)
-        self.prog_pct_lbl.setText("4%")
-        self.prog_stage.setText(initial_stage)
-        self.prog_detail.setText("Waiting for authorization if needed...")
-        self.set_busy(True, cancellable=True)
+        self.busy, self.cancellable, self.cancelled, self.last_line = True, False, False, ""
+        self.stage.setText(tr(stage))
+        self.detail.setText(tr("Waiting for your password if it's needed"))
+        self.percent.setText("")
+        self.bar.set(0)
+        self.btn_cancel.hide()
+        self.btn_dismiss.hide()
+        self.progress.show()
+        self.refresh_controls()
+        self.task.start([*args, "--stream"], root=True)
 
-        self.proc = QProcess(self)
-        self.proc.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
-        self.proc.readyReadStandardOutput.connect(self.on_proc_output)
-        self.proc.finished.connect(self.on_proc_finished)
-        self.proc.start("pkexec", [BACKEND, *backend_args])
+    def cancel(self) -> None:
+        self.cancelled = True
+        self.btn_cancel.hide()
+        self.stage.setText(tr("Cancelling"))
+        self.task.cancel()
 
-    def cancel_active_task(self) -> None:
-        if self.proc and self.proc.state() != QProcess.ProcessState.NotRunning:
-            self.cancelled_by_user = True
-            self.proc.terminate()
-            self.prog_stage.setText("Cancelling...")
-            self.prog_detail.setText("Stopping active step safely...")
+    def log(self, line: str) -> None:
+        self.last_line = line
+        self.log_box.appendPlainText(line)
 
-    def on_proc_output(self) -> None:
-        if not self.proc:
-            return
-        chunk = bytes(self.proc.readAllStandardOutput()).decode("utf-8", errors="replace")
-        self.stdout_buf += chunk
-        while "\n" in self.stdout_buf:
-            line, self.stdout_buf = self.stdout_buf.split("\n", 1)
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                ev = json.loads(line)
-            except json.JSONDecodeError:
-                self.last_log_line = line
-                self.log_box.appendPlainText(line)
-                continue
-            kind = ev.get("event")
-            if kind == "progress":
-                pct = max(0, min(100, int(ev.get("percent", 0))))
-                self.prog_bar.setValue(pct)
-                self.prog_pct_lbl.setText(f"{pct}%")
-                self.prog_stage.setText(ev.get("stage", ""))
-                self.prog_detail.setText(ev.get("detail", ""))
-                self.btn_cancel.setVisible(bool(ev.get("cancellable", False)))
-            elif kind == "log":
-                txt = ev.get("text", "")
-                if txt:
-                    self.last_log_line = txt
-                    self.log_box.appendPlainText(txt)
-            elif kind == "done":
-                if isinstance(ev.get("snapshot"), dict):
-                    self.update_ui_from_snapshot(ev["snapshot"])
-                msg = ev.get("message")
-                if msg:
-                    self.prog_detail.setText(msg)
+    def on_event(self, ev: dict) -> None:
+        kind = ev.get("event")
+        if kind == "progress" and not self.cancelled:
+            pct = int(ev.get("percent", 0))
+            self.bar.set(pct)
+            self.percent.setText(f"{pct}%")
+            self.stage.setText(tr(str(ev.get("stage", ""))))
+            self.detail.setText(tr(str(ev.get("detail", ""))))
+            self.detail.setVisible(bool(ev.get("detail")))
+            self.cancellable = bool(ev.get("cancellable"))
+            self.btn_cancel.setVisible(self.cancellable)
+        elif kind == "log" and ev.get("text"):
+            self.log(str(ev["text"]))
+        elif kind == "done" and isinstance(ev.get("snapshot"), dict):
+            self.show_snapshot(ev["snapshot"])
 
-    def on_proc_finished(self, exit_code: int, _status) -> None:
-        self.on_proc_output()
-        self.set_busy(False)
-        if self.cancelled_by_user or exit_code == 130:
-            self.prog_stage.setText("Cancelled")
-            self.prog_detail.setText("Update cancelled cleanly by user.")
-        elif exit_code == 0:
-            self.prog_bar.setValue(100)
-            self.prog_pct_lbl.setText("100%")
-            if self.prog_stage.text().startswith(("Checking", "Updating", "Downloading", "Connecting", "Saving", "Resuming", "Pausing")):
-                self.prog_stage.setText("Completed")
-        elif exit_code in (126, 127):
-            self.prog_stage.setText("Authorization Cancelled")
-            self.prog_detail.setText("Administrator prompt was dismissed.")
+    def on_finished(self, code: int) -> None:
+        self.busy = False
+        self.btn_cancel.hide()
+        if code == 0 or code == 126 or self.cancelled or code == 130:
+            self.progress.hide()  # done, or stopped on purpose
         else:
-            self.prog_stage.setText("Action did not complete")
-            if self.last_log_line:
-                self.prog_detail.setText(self.last_log_line)
-            if not self.log_box.isVisible():
-                self.log_box.setVisible(True)
-                self.btn_toggle_log.setText("Hide Activity Log")
+            self.stage.setText(tr("That didn't finish"))
+            self.detail.setText(tr(self.last_line) or tr("Check your connection, then try again."))
+            self.detail.show()
+            self.percent.setText("")
+            self.bar.set(0)
+            self.btn_dismiss.show()
+        self.read_saves()
+        if self.snapshot:
+            self.show_snapshot(self.snapshot)  # puts switches back if the change was refused
+        else:
+            self.refresh_controls()
+
+    # ---- Going back -------------------------------------------------------------
+
+    def read_saves(self) -> None:
+        if not self.undo_reader.running:
+            self.undo_reader.start(["list", "--json"])
+
+    def show_saves(self, data: dict) -> None:
+        self.undo = data
+        for row in self.save_rows:
+            self.undo_group.rows.removeWidget(row)
+            row.deleteLater()
+        self.save_rows = []
+        found = data.get("saves", []) if not data.get("restart_for") else []
+        for s in found if self.all_saves else found[:SHOWN]:
+            back = button("Go back", on_click=lambda s=s: self.ask_back(s))
+            back.setAccessibleName(tr("Go back to: {time}").format(time=when(s["time"])))
+            controls = [back]
+            if s["kind"] == "you":
+                gone = button("Delete", "Plain", lambda s=s: self.run_undo(["delete", s["id"]]))
+                gone.setAccessibleName(tr("Delete the save from: {time}").format(time=when(s["time"])))
+                controls.insert(0, gone)
+            self.save_rows.append(Row(when(s["time"]), reason(s["reason"]), trailing=controls))
+        if len(found) > SHOWN:
+            more = button("Show fewer" if self.all_saves else tr("Show all {n}").format(n=len(found)), "Plain", self.toggle_saves)
+            self.save_rows.append(Row("", trailing=[more]))
+        self.undo_group.add(*self.save_rows)
+        self.show_undo_state()
+
+    def show_undo_state(self) -> None:
+        busy = self.busy or self.undo_task.running
+        ok = bool(self.undo.get("supported"))
+        self.btn_save.setEnabled(ok and not busy and not self.undo.get("restart_for"))
+        for row in self.save_rows:
+            row.setEnabled(not busy)
+        if not self.undo:
+            return
+        if self.undo_error:
+            text = self.undo_error
+        elif self.undo.get("restart_for"):
+            text = "Restart to finish going back."
+        elif ok:
+            text = "Takes a second. Useful before you try something out."
+        elif self.snapshot.get("live_session"):
+            text = "Works after Ravana OS is installed."
+        else:
+            text = "This disk was set up before Ravana OS could go back. A new install can."
+        self.row_save.set_detail(text)
+        self.undo_group.note.setVisible(ok)
+
+    def ask_back(self, s: dict) -> None:
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle(tr("Go back"))
+        box.setText(tr("Go back to this moment? {time}").format(time=when(s["time"])))
+        box.setInformativeText(tr(
+            "The system, its settings and apps from Debian go back to that moment, and so does your password if you "
+            "changed it since. Your files and apps from the Store stay as they are. You can undo this too."))
+        go = box.addButton(tr("Go back and restart"), QMessageBox.ButtonRole.AcceptRole)
+        box.setDefaultButton(box.addButton(tr("Cancel"), QMessageBox.ButtonRole.RejectRole))
+        box.exec()
+        if box.clickedButton() is go:
+            self.run_undo(["back", s["id"], "--restart"])
+
+    def run_undo(self, args: list[str]) -> None:
+        if self.busy or self.undo_task.running:
+            return
+        self.undo_error = ""
+        self.undo_task.start(args, root=True)
+        self.show_undo_state()
+
+    def undo_said(self, line: str) -> None:
+        self.log(line)
+        self.undo_error = line
+
+    def undo_done(self, code: int) -> None:
+        if code in (0, 126):  # done, or the password window was closed
+            self.undo_error = ""
+        elif not self.undo_error:
+            self.undo_error = "That didn't work. Try again."
+        self.show_undo_state()
+        self.read_saves()
+
+    def toggle_saves(self) -> None:
+        self.all_saves = not self.all_saves
+        self.show_saves(self.undo)
+
+    # ---- Disclosure and closing -------------------------------------------------
+
+    def toggle_list(self) -> None:
+        show = not self.pkg_list.isVisible()
+        self.pkg_list.setVisible(show)
+        self.btn_list.setText(tr("Hide list") if show else tr("Show list"))
+
+    def toggle_log(self) -> None:
+        show = not self.log_box.isVisible()
+        self.log_box.setVisible(show)
+        self.btn_log.setText(tr("Hide activity") if show else tr("Show activity"))
 
     def closeEvent(self, event) -> None:
-        if self.busy and not self.btn_cancel.isVisible():
-            QMessageBox.warning(
-                self,
-                "Update in Progress",
-                "Packages are currently being installed. Wait a moment for the step to finish before closing.",
-            )
+        if self.task.running and not self.cancellable:
+            QMessageBox.information(self, tr("Still updating"), tr("Packages are being installed. Close this window when that finishes."))
             event.ignore()
             return
-        if self.proc and self.proc.state() != QProcess.ProcessState.NotRunning:
-            self.proc.terminate()
-            self.proc.waitForFinished(2000)
+        self.task.stop()
         event.accept()
-
-    def apply_schedule(self) -> None:
-        mode = self.sched_combo.currentData()
-        self.run_task(["--schedule", str(mode), "--stream"], "Saving update schedule...")
-
-    def apply_pause_choice(self) -> None:
-        choice = self.pause_combo.currentData()
-        if choice == "active":
-            self.run_task(["--resume", "--stream"], "Resuming automatic checks...")
-        elif choice == "24h":
-            self.run_task(["--pause-hours", "24", "--stream"], "Pausing checks for 24 hours...")
-        elif choice == "7d":
-            self.run_task(["--pause-hours", "168", "--stream"], "Pausing checks for 7 days...")
-        else:
-            self.run_task(["--pause", "--stream"], "Pausing automatic checks...")
-
-
-def main() -> int:
-    app = QApplication(sys.argv)
-    app.setApplicationName("Ravana OS Update Center")
-    app.setDesktopFileName("ravana-update")
-    app.setStyleSheet(STYLESHEET)
-    win = RavanaUpdateCenter()
-    win.show()
-    return app.exec()
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(run_app("Ravana OS Update", "ravana-update", UpdateCenter))

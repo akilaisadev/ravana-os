@@ -1,0 +1,16 @@
+#!/bin/sh
+# Run by the installer in the new system: setup-kernel <version that is running>
+# The USB stick carries two Linux versions. The one that started this PC stays.
+set -eu
+from=/usr/share/ravana-os/newest
+[ -f "$from/kernel" ] || exit 0
+newest="$(cat "$from/kernel")"
+if [ "$1" = "$newest" ]; then
+    # The steady one stays too, under "Advanced options" in the start menu
+    dpkg -i "$from"/*.deb
+else
+    echo 'linux-base linux-base/removing-running-kernel boolean false' | debconf-set-selections
+    gone="$(dpkg-query -W -f='${db:Status-Status} ${Package}\n' 'linux-*' | awk -v v="$newest" '$1 == "installed" && index($2, v) { print $2 }')"
+    [ -z "$gone" ] || DEBIAN_FRONTEND=noninteractive apt-get purge -y $gone
+fi
+rm -rf "$from"

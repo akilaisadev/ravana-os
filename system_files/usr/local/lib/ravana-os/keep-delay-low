@@ -1,0 +1,233 @@
+#!/usr/bin/python3 -I
+"""Keep calls and games smooth while something loads. Runs only while one of them goes first.
+
+When a line is full, packets queue up in the router and at the provider, where this PC can't put a
+call in front. So this keeps loads a little below what the line can carry: the queue then builds up
+here, where CAKE lets the small packets of a call or game pass. The line's speed isn't known and
+changes, so it is found by watching the delay. As long as the delay is fine, nothing is limited."""
+from __future__ import annotations
+
+import os
+import re
+import select
+import signal
+import socket
+import struct
+import subprocess
+import sys
+import time
+from collections import deque
+from pathlib import Path
+
+TARGET = "1.1.1.1"  # the same address the Network app measures the delay to
+IFB = "ravana0"  # incoming traffic is led through this device, because Linux only queues what goes out
+TICK = 0.4
+LATE = 25.0  # ms above the usual delay: this is where calls start to suffer
+MIN_LOAD = {"down": 1.5e6, "up": 0.5e6}  # bit/s. Below this a long delay has another cause.
+REAL_DATA = 300  # bytes per packet. Less means these are only receipts for data going the other way.
+FLOOR = {"down": 1.0e6, "up": 0.4e6}
+
+
+class Direction:
+    """The limit of one direction. None: as fast as the line goes."""
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+        self.limit: float | None = None
+        self.full = 0.0  # the speed at which the delay went up
+        self.settled = False  # the delay has been fine under a limit, so that limit is about right
+        self.wait = 0
+
+    def busy(self, load: float) -> bool:
+        return load > (self.limit * 0.6 if self.limit else MIN_LOAD[self.name])
+
+    def step(self, load: float, peak: float, late: bool, falling: bool) -> bool:
+        """One tick. True if the limit changed."""
+        self.wait = max(0, self.wait - 1)
+        if late:
+            if self.wait or falling or not self.busy(load):
+                return False  # the queue is emptying, or something else is to blame
+            # The first reading can be far too high: it shows how fast packets reach the router
+            self.full = self.limit or peak
+            self.limit = max(FLOOR[self.name], self.full * (0.8 if self.settled else 0.6))
+            self.wait = 4
+            return True
+        if not self.limit or self.wait or load < self.limit * 0.8:
+            return False
+        self.settled = True
+        # up quickly to just below the known speed, then carefully: the line may have become faster
+        near = self.full * 0.92 < self.limit < self.full * 1.05
+        self.limit *= 1.004 if near else 1.03 if self.limit < self.full else 1.08
+        return True
+
+
+class Delay:
+    """Pings, and what is usual for this line."""
+
+    def __init__(self) -> None:
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_ICMP)
+        self.sock.setblocking(False)
+        self.id = os.getpid() & 0xFFFF
+        self.reset()
+
+    def reset(self) -> None:
+        self.number = 0
+        self.sent: dict[int, float] = {}
+        self.recent: deque[float] = deque(maxlen=3)
+        self.before = 0.0
+        self.lowest: deque[float] = deque(maxlen=600)  # four minutes
+
+    def send(self) -> None:
+        self.number = (self.number + 1) & 0xFFFF
+        body = struct.pack("!HH", self.id, self.number) + bytes(16)
+        total = sum(struct.unpack("!10H", body)) + 0x0800
+        total = (total >> 16) + (total & 0xFFFF)
+        check = ~(total + (total >> 16)) & 0xFFFF
+        try:
+            self.sock.sendto(struct.pack("!BBH", 8, 0, check) + body, (TARGET, 0))
+            self.sent[self.number] = time.monotonic()
+        except OSError:
+            pass
+
+    def receive(self, seconds: float) -> None:
+        end = time.monotonic() + seconds
+        while (left := end - time.monotonic()) > 0:
+            if not select.select([self.sock], [], [], left)[0]:
+                break
+            packet, sender = self.sock.recvfrom(256)
+            now = time.monotonic()
+            head = (packet[0] & 15) * 4
+            if sender[0] != TARGET or len(packet) < head + 8:
+                continue
+            kind, _code, _check, ident, number = struct.unpack("!BBHHH", packet[head:head + 8])
+            if kind == 0 and ident == self.id and number in self.sent:
+                self.add((now - self.sent.pop(number)) * 1000)
+
+    def add(self, ms: float) -> None:
+        self.recent.append(ms)
+        self.lowest.append(ms)
+
+    def judge(self) -> tuple[bool, bool]:
+        """(late, falling). Late: every one of the last answers was. A single one is only Wi-Fi being Wi-Fi."""
+        now = time.monotonic()
+        for number in [n for n, t in self.sent.items() if now - t > 1.5]:
+            del self.sent[number]
+            if self.lowest:
+                self.recent.append(1500.0)  # lost
+        value = min(self.recent, default=0.0)
+        falling, self.before = value < self.before - 4, value
+        return len(self.recent) == 3 and bool(self.lowest) and value > min(self.lowest) + LATE, falling
+
+
+def tc(*args: str) -> bool:
+    return subprocess.run(["tc", *args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+
+
+def ip(*args: str) -> bool:
+    return subprocess.run(["ip", *args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+
+
+class Limits:
+    """Puts the limits in place on one device, and takes them away again."""
+
+    def __init__(self, dev: str, order: str) -> None:
+        self.dev, self.order, self.led_in = dev, order, False
+
+    def set(self, way: Direction) -> None:
+        rate = f"{int(way.limit / 1000)}kbit" if way.limit else "unlimited"
+        if way.name == "up":
+            tc("qdisc", "change" if tc("qdisc", "change", "dev", self.dev, "root", "cake", "bandwidth", rate) else "replace",
+               "dev", self.dev, "root", "cake", self.order, "bandwidth", rate)
+        else:
+            if not self.led_in:
+                ip("link", "add", IFB, "type", "ifb")
+                ip("link", "set", IFB, "up")
+                tc("qdisc", "replace", "dev", IFB, "root", "cake", self.order, "ingress")
+                tc("qdisc", "add", "dev", self.dev, "handle", "ffff:", "ingress")
+                self.led_in = tc("filter", "replace", "dev", self.dev, "parent", "ffff:", "protocol", "all", "prio", "49",
+                                 "matchall", "action", "mirred", "egress", "redirect", "dev", IFB)
+            tc("qdisc", "change", "dev", IFB, "root", "cake", "bandwidth", rate)
+
+    def clear(self) -> None:
+        tc("qdisc", "change", "dev", self.dev, "root", "cake", "unlimited")
+        undo()
+        self.led_in = False
+
+
+def undo() -> None:
+    """Stop leading incoming traffic through IFB. The order matters: with IFB gone first, all of it would be lost."""
+    for _ in range(3):
+        shown = subprocess.run(["tc", "qdisc", "show", "ingress"], capture_output=True, text=True).stdout
+        devices = [d for d in re.findall(r"ingress ffff: dev (\S+)", shown) if IFB in subprocess.run(
+            ["tc", "filter", "show", "dev", d, "parent", "ffff:"], capture_output=True, text=True).stdout]
+        if not devices:
+            ip("link", "del", IFB)
+            return
+        for dev in devices:
+            tc("qdisc", "del", "dev", dev, "ingress")
+    tc("qdisc", "change", "dev", IFB, "root", "cake", "unlimited")
+
+
+def default_device() -> str:
+    best = ("", 1 << 32)
+    try:
+        for line in Path("/proc/net/route").read_text(encoding="utf-8").splitlines()[1:]:
+            f = line.split()
+            if f[1] == "00000000" and f[7] == "00000000" and int(f[6]) < best[1]:
+                best = (f[0], int(f[6]))
+    except (OSError, IndexError, ValueError):
+        pass
+    return best[0]
+
+
+def counters(dev: str) -> list[tuple[int, int]]:
+    """(bytes, packets), incoming and outgoing."""
+    base = Path("/sys/class/net") / dev / "statistics"
+    try:
+        return [(int((base / f"{w}_bytes").read_text()), int((base / f"{w}_packets").read_text())) for w in ("rx", "tx")]
+    except (OSError, ValueError):
+        return [(0, 0), (0, 0)]
+
+
+def main() -> int:
+    if "--undo" in sys.argv[1:]:
+        undo()
+        return 0
+    order = "besteffort" if "games" in sys.argv[1:] else "diffserv4"
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    delay = Delay()
+    limits: Limits | None = None
+    ways = {"down": Direction("down"), "up": Direction("up")}
+    dev, seen, then = "", [(0, 0), (0, 0)], time.monotonic()
+    loads: dict[str, deque[float]] = {n: deque(maxlen=3) for n in ways}
+    try:
+        while True:
+            now_dev = default_device()
+            if now_dev != dev:  # another network has another speed
+                if limits:
+                    limits.clear()
+                dev, limits = now_dev, Limits(now_dev, order) if now_dev else None
+                ways = {n: Direction(n) for n in ways}
+                delay.reset()
+                seen, then = counters(dev), time.monotonic()
+            if not limits:
+                time.sleep(3)
+                continue
+            delay.send()
+            delay.receive(TICK)
+            now, bytes_now = time.monotonic(), counters(dev)
+            for n, a, b in zip(("down", "up"), seen, bytes_now):
+                size, packets = max(0, b[0] - a[0]), max(1, b[1] - a[1])
+                loads[n].append(size * 8 / (now - then) if size / packets > REAL_DATA else 0.0)
+            seen, then = bytes_now, now
+            late, falling = delay.judge()
+            for n, way in ways.items():
+                if way.step(sum(loads[n]) / len(loads[n]), max(loads[n]), late, falling):
+                    limits.set(way)
+    finally:
+        if limits:
+            limits.clear()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

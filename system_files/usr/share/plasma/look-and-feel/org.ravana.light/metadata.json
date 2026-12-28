@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "NVYLO"
+            }
+        ],
+        "Category": "",
+        "Description": "Clear paper white",
+        "Id": "org.ravana.light",
+        "License": "GPL-2.0-or-later",
+        "Name": "Ravana Day"
+    },
+    "Keywords": "Desktop;Workspace;Appearance;Look and Feel;",
+    "X-Plasma-APIVersion": "2"
+}

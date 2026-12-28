@@ -6,8 +6,8 @@
   <vendor>Ravana OS</vendor>
   <vendor_url>https://github.com/akilaisadev/ravana-os</vendor_url>
   <action id="org.ravana.net.manage">
-    <description>Manage Ravana OS Network Speed, Call Stabilizer &amp; Gaming Ping Booster</description>
-    <message>Authentication is required to toggle Meeting Call Stabilizer, Gaming Ping Booster, or DNS optimization.</message>
+    <description>Change Ravana OS network and firewall settings</description>
+    <message>Authentication is required to change network priorities, DNS, or the firewall.</message>
     <icon_name>ravana-logo</icon_name>
     <defaults>
       <allow_any>auth_admin</allow_any>
@@ -15,6 +15,5 @@
       <allow_active>auth_admin_keep</allow_active>
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/local/bin/ravana-net</annotate>
-    <annotate key="org.freedesktop.policykit.exec.allow_gui">true</annotate>
   </action>
 </policyconfig>

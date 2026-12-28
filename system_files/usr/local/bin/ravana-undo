@@ -1,0 +1,313 @@
+#!/usr/bin/python3 -I
+"""Ravana OS Undo: go back to how the system was before an update.
+
+The disk is Btrfs with the system in the subvolume @. A save is a read-only snapshot of @
+in @undo/<id>/root, so it is instant and only takes space for what changes later. Personal
+files (@home), logs, caches and Store apps live in their own subvolumes and never go back.
+
+Going back swaps a writable copy of a save with @ in one step. The start menu offers the same
+for a PC that no longer starts; see initramfs-tools/scripts/local-premount/ravana-undo.
+"""
+from __future__ import annotations
+
+import argparse
+import contextlib
+import fcntl
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ID_RE = re.compile(r"\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d")
+TOP = Path("/run/ravana-undo")
+STORE = TOP / "@undo"
+LIST_FILE = Path("/run/ravana-undo.json")  # what the Update app shows; the saves themselves are for root only
+LOCK_FILE = Path("/run/ravana-undo.lock")
+SYSTEM = "@"
+KEEP_AUTO, KEEP_DAYS = 8, 30
+SAVE_GAP = 30 * 60  # one update runs the package tool many times
+LOW_SPACE = 5 * 1024**3
+KINDS = ("auto", "you", "before")
+
+
+class Problem(Exception):
+    """Something to tell the person, in plain words."""
+
+
+def sh(*cmd: str, check: bool = True) -> str:
+    res = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    if check and res.returncode != 0:
+        said = (res.stderr or res.stdout).strip().splitlines()
+        raise Problem(said[-1] if said else f"{cmd[0]} failed")
+    return res.stdout.strip()
+
+
+def where(path: str) -> dict:
+    out = sh("findmnt", "-J", "-T", path, "-o", "TARGET,SOURCE,FSTYPE,FSROOT,UUID", check=False)
+    try:
+        return json.loads(out)["filesystems"][0]
+    except (ValueError, KeyError, IndexError):
+        return {}
+
+
+def supported() -> bool:
+    """Only the layout new installs get. Kernels must be inside the save, or an old system could meet a new kernel."""
+    if Path("/run/live/medium").exists():
+        return False
+    root = where("/")
+    return root.get("fstype") == "btrfs" and root.get("fsroot") == f"/{SYSTEM}" and where("/boot").get("target") == "/"
+
+
+@contextlib.contextmanager
+def disk():
+    """The whole disk, mounted where no other program can see it."""
+    root = where("/")
+    device = root["source"].split("[", 1)[0]
+    os.unshare(os.CLONE_NEWNS)
+    sh("mount", "--make-rprivate", "/")
+    TOP.mkdir(mode=0o700, exist_ok=True)
+    sh("mount", "-t", "btrfs", "-o", "subvolid=5,noatime", device, str(TOP))
+    try:
+        if not STORE.exists():
+            sh("btrfs", "subvolume", "create", str(STORE))
+            STORE.chmod(0o700)
+        yield root["uuid"]
+    finally:
+        subprocess.run(["umount", str(TOP)], stderr=subprocess.DEVNULL)
+
+
+def new_id() -> str:
+    while True:
+        name = time.strftime("%Y-%m-%d_%H-%M-%S")
+        if not (STORE / name).exists():
+            return name
+        time.sleep(1)
+
+
+def write_info(folder: Path, reason: str, kind: str) -> None:
+    info = {"id": folder.name, "time": int(time.time()), "reason": reason[:120], "kind": kind,
+            "version": Path("/etc/ravana-version").read_text().strip() if Path("/etc/ravana-version").exists() else ""}
+    tmp = folder / "info.tmp"
+    tmp.write_text(json.dumps(info) + "\n", encoding="utf-8")
+    tmp.replace(folder / "info.json")
+
+
+def saves() -> list[dict]:
+    found = []
+    for folder in STORE.iterdir():
+        if not ID_RE.fullmatch(folder.name) or not (folder / "root/usr").is_dir():
+            continue
+        try:
+            info = json.loads((folder / "info.json").read_text(encoding="utf-8"))
+            found.append({"id": folder.name, "time": int(info["time"]), "reason": str(info["reason"]),
+                          "kind": info["kind"] if info["kind"] in KINDS else "auto", "version": str(info.get("version", ""))})
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return sorted(found, key=lambda s: s["id"], reverse=True)
+
+
+def remove(name: str) -> None:
+    folder = STORE / name
+    if (folder / "root").exists():
+        sh("btrfs", "subvolume", "delete", "-R", str(folder / "root"))
+    shutil.rmtree(folder)
+
+
+def tidy() -> None:
+    """Older automatic saves go by themselves; the ones a person made stay."""
+    for folder in STORE.iterdir():  # a save that was cut off halfway
+        if ID_RE.fullmatch(folder.name) and not (folder / "info.json").exists():
+            remove(folder.name)
+    auto = [s for s in saves() if s["kind"] != "you"]
+    space = os.statvfs(TOP)
+    low = space.f_bavail * space.f_frsize < min(LOW_SPACE, space.f_blocks * space.f_frsize // 10)
+    keep = 1 if low else KEEP_AUTO
+    for i, s in enumerate(auto):
+        if i >= keep or (i >= 2 and time.time() - s["time"] > KEEP_DAYS * 86400):
+            remove(s["id"])
+
+
+def kernel_of(root: Path) -> str:
+    found = [p.name.removeprefix("vmlinuz-") for p in (root / "boot").glob("vmlinuz-*")
+             if (root / "boot" / f"initrd.img-{p.name.removeprefix('vmlinuz-')}").exists()]
+    return max(found, key=lambda v: [int(n) for n in re.findall(r"\d+", v)], default="")
+
+
+def start_options(root: Path) -> str:
+    """The options that system starts with, from its own start menu."""
+    try:
+        for line in (root / "boot/grub/grub.cfg").read_text(encoding="utf-8", errors="replace").splitlines():
+            words = line.split()
+            if len(words) > 2 and words[0] in ("linux", "linuxefi") and "/vmlinuz-" in words[1]:
+                return " ".join(w for w in words[2:] if re.fullmatch(r"[\w./:=,@+-]+", w))
+    except OSError:
+        pass
+    return ""
+
+
+def write_menu(uuid: str) -> None:
+    """The start menu reads this file. It lies outside @, so it stays true after going back."""
+    lines = []
+    for s in saves()[:KEEP_AUTO + 4]:
+        root = STORE / s["id"] / "root"
+        kernel, options = kernel_of(root), start_options(root)
+        # a save without the start script can't put itself back
+        if not kernel or not options or not (root / "usr/share/initramfs-tools/scripts/local-premount/ravana-undo").exists():
+            continue
+        when = time.strftime("%-d %b %Y, %H:%M", time.localtime(s["time"]))
+        title = re.sub(r"[^A-Za-z0-9 .,:()+-]", "", f"{when} - {s['reason']}")
+        base = f"/@undo/{s['id']}/root/boot"
+        lines += [f"menuentry '{title}' --class recovery {{",
+                  f"\tsearch --no-floppy --fs-uuid --set=root {uuid}",
+                  "\techo 'Going back. Your own files stay as they are.'",
+                  f"\tlinux {base}/vmlinuz-{kernel} {options} ravana.undo={s['id']}",
+                  f"\tinitrd {base}/initrd.img-{kernel}", "}"]
+    tmp = STORE / "menu.tmp"
+    tmp.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="ascii")
+    tmp.replace(STORE / "menu.cfg")
+
+
+def publish(ok: bool, back: str = "") -> None:
+    data = {"supported": ok, "saves": saves() if ok else [], "restart_for": back}
+    tmp = LIST_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data) + "\n", encoding="utf-8")
+    tmp.chmod(0o644)
+    tmp.replace(LIST_FILE)
+
+
+def read_list() -> dict:
+    try:
+        return json.loads(LIST_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"supported": False, "saves": [], "restart_for": ""}
+
+
+def save(reason: str, kind: str) -> str:
+    name = new_id()
+    folder = STORE / name
+    folder.mkdir(mode=0o700)
+    sh("btrfs", "subvolume", "snapshot", "-r", str(TOP / SYSTEM), str(folder / "root"))
+    write_info(folder, reason, kind)
+    return name
+
+
+def go_back(name: str) -> None:
+    source = STORE / name / "root"
+    if not ID_RE.fullmatch(name) or not source.is_dir():
+        raise Problem("That save is no longer there.")
+    folder = STORE / new_id()
+    folder.mkdir(mode=0o700)
+    sh("btrfs", "subvolume", "snapshot", str(source), str(folder / "root"))
+    write_info(folder, "Before going back", "before")
+    sh("btrfs", "filesystem", "sync", str(TOP))
+    # One step, so there is no moment without a system on the disk
+    sh("mv", "--exchange", "--no-target-directory", str(folder / "root"), str(TOP / SYSTEM))
+    sh("btrfs", "filesystem", "sync", str(TOP))
+
+
+def after_start() -> None:
+    """Give the system left behind by the start menu its name, and lock every save against changes."""
+    for folder in sorted(STORE.glob("left-*")):
+        if not (folder / "root/usr").is_dir():
+            shutil.rmtree(folder, ignore_errors=True)
+            continue
+        name = new_id()
+        folder.rename(STORE / name)
+        write_info(STORE / name, "Before going back", "before")
+    for s in saves():
+        if s["kind"] == "before":
+            sh("btrfs", "property", "set", "-ts", str(STORE / s["id"] / "root"), "ro", "true", check=False)
+
+
+def show(data: dict) -> None:
+    if not data["supported"]:
+        print("Undo needs a disk set up by a newer Ravana OS installer. This PC keeps working as before.")
+        return
+    if not data["saves"]:
+        print("Nothing saved yet. Ravana OS saves itself before each update.")
+    for s in data["saves"]:
+        print(f"{s['id']}  {s['reason']}")
+    if data["restart_for"]:
+        print("Restart to finish going back.")
+
+
+def main() -> int:
+    os.umask(0o022)
+    parser = argparse.ArgumentParser(description="Go back to how Ravana OS was before an update")
+    sub = parser.add_subparsers(dest="do")
+    sub.add_parser("list", help="Show the saves").add_argument("--json", action="store_true")
+    p = sub.add_parser("save", help="Save the system as it is now")
+    p.add_argument("reason", nargs="?", default="Saved by you")
+    p.add_argument("--auto", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--unless-recent", action="store_true", help=argparse.SUPPRESS)
+    p = sub.add_parser("back", help="Go back to a save. Takes effect after a restart")
+    p.add_argument("id")
+    p.add_argument("--restart", action="store_true", help="Restart now")
+    sub.add_parser("delete", help="Delete a save").add_argument("id")
+    sub.add_parser("refresh", help=argparse.SUPPRESS)
+    args = parser.parse_args()
+
+    if args.do in (None, "list"):
+        data = read_list()
+        print(json.dumps(data)) if getattr(args, "json", False) else show(data)
+        return 0
+    if os.geteuid() != 0:
+        tool = "pkexec" if os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY") else "sudo"
+        os.execvp(tool, [tool, "/usr/local/bin/ravana-undo", *sys.argv[1:]])
+
+    os.environ["PATH"] = "/usr/sbin:/usr/bin:/sbin:/bin"
+    os.environ["LC_ALL"] = "C.UTF-8"
+    quiet = args.do == "refresh" or getattr(args, "auto", False)
+    with open(LOCK_FILE, "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not supported():
+            # After going back, / still shows the system that is running, now under @undo
+            data = read_list()
+            if data.get("restart_for"):
+                if quiet:
+                    return 0
+                raise Problem("Restart first, to finish going back.")
+            publish(False)
+            if quiet:
+                return 0
+            raise Problem("Undo needs a disk set up by a newer Ravana OS installer.")
+        with disk() as uuid:
+            back = ""
+            if args.do == "refresh":
+                after_start()
+            elif args.do == "save":
+                recent = [s for s in saves() if s["kind"] == "auto"][:1]
+                if args.unless_recent and recent and 0 <= time.time() - recent[0]["time"] < SAVE_GAP:
+                    return 0
+                save(args.reason, "auto" if args.auto else "you")
+            elif args.do == "delete":
+                if not any(s["id"] == args.id for s in saves()):
+                    raise Problem("That save is no longer there.")
+                remove(args.id)
+            elif args.do == "back":
+                go_back(args.id)
+                back = args.id
+            if not back:
+                tidy()
+            write_menu(uuid)
+            publish(True, back)
+    if args.do == "back":
+        if args.restart:
+            subprocess.run(["systemctl", "reboot"])
+        else:
+            print("Ready. Restart to finish going back.")
+    elif not quiet:
+        print("Saved." if args.do == "save" else "Deleted.")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except Problem as exc:
+        print(exc, file=sys.stderr)
+        raise SystemExit(1)

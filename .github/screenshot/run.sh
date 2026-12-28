@@ -48,7 +48,7 @@ done
 kbuildsycoca6 --noincremental >/dev/null 2>&1 || true
 sleep 2
 
-# Capture startup login splash animation (KSplash Ignition mid-choreography)
+# Capture startup login splash animation (KSplash, some bars awake)
 if command -v ksplashqml >/dev/null 2>&1; then
     ksplashqml org.ravana.desktop --test >"$OUT/ksplash.log" 2>&1 &
     KSPID=$!
@@ -68,10 +68,11 @@ sleep 6
 
 shot 01-desktop 2
 
-# Open Kickoff app menu via direct X11 click on the top-left launcher icon
+# Open search with a click on the magnifier at the left end of the bottom bar
 if command -v xdotool >/dev/null 2>&1; then
-    xdotool mousemove 24 24 click 1
-    shot 02-kickoff 2
+    read -r _w _h < <(xdotool getdisplaygeometry)
+    xdotool mousemove 34 "$((_h - 28))" click 1
+    shot 02-search 2
     xdotool key Escape
     sleep 1
 fi
@@ -144,7 +145,7 @@ timeout 300 runuser -u ravana -- env -i \
     PATH=/usr/local/bin:/usr/bin:/bin \
     DISPLAY=:99 XDG_RUNTIME_DIR=/tmp/xdg-ravana \
     XDG_SESSION_TYPE=x11 XDG_CURRENT_DESKTOP=KDE KDE_FULL_SESSION=true KDE_SESSION_VERSION=6 \
-    XDG_MENU_PREFIX=plasma- GTK_THEME=Breeze-Dark \
+    XDG_MENU_PREFIX=plasma- \
     QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 LANG=en_US.UTF-8 \
     dbus-run-session -- /home/ravana/session.sh >"$OUT/session.log" 2>&1 || true
 

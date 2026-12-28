@@ -1,0 +1,6 @@
+# Security baseline. Recommends are off for this build, so these need naming.
+apparmor
+systemd-timesyncd
+gpgv
+# Security updates for the PC's own firmware, installed only when asked for
+fwupd

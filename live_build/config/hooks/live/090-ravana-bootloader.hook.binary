@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rebrand GRUB EFI and ISOLINUX live boot screens in binary/ before ISO creation.
+# The start menu of the USB stick, for UEFI (GRUB) and older PCs (ISOLINUX). Runs in binary/.
 set -euo pipefail
 
 SPLASH="../config/includes.chroot/usr/share/ravana/boot-splash.png"
@@ -8,20 +8,67 @@ if [ -f "$SPLASH" ]; then
     [ -d isolinux ] && cp -f "$SPLASH" isolinux/splash.png
 fi
 
-if [ -f boot/grub/grub.cfg ]; then
-    sed -i \
-        -e 's|"Live system (amd64)"|"Ravana OS 1.0 (Live Desktop)"|g' \
-        -e 's|"Live system (amd64 fail-safe mode)"|"Ravana OS 1.0 (Safe Graphics)"|g' \
-        boot/grub/grub.cfg
-fi
+steady="$(cd live && ls vmlinuz-* | sort -V | head -n 1)"
+steady="${steady#vmlinuz-}"
+newest=""
+[ -f ../chroot/usr/share/ravana-os/newest/kernel ] && newest="$(cat ../chroot/usr/share/ravana-os/newest/kernel)"
+[ -z "$newest" ] || test -f "live/initrd.img-$newest"
+test -f "live/initrd.img-$steady"
 
-if [ -f isolinux/live.cfg ]; then
-    sed -i \
-        -e 's|menu label \^Live system (amd64)|menu label ^Ravana OS 1.0 (Live Desktop)|g' \
-        -e 's|menu label Live system (amd64 fail-safe mode)|menu label Ravana OS 1.0 (Safe Graphics)|g' \
-        isolinux/live.cfg
-fi
+# The options live-build put in its own first entry, without the part that finds an ISO file on a disk
+options="$(sed -nE 's|^[[:space:]]*linux[[:space:]]+/live/vmlinuz-[^ ]+ (.*)|\1|p' boot/grub/grub.cfg | head -n 1 | sed 's/ *findiso=[^ ]*//')"
+test -n "$options"
+plain="$(printf '%s' "$options" | sed 's/ splash//')"
 
-if [ -f isolinux/menu.cfg ]; then
-    sed -i 's|^menu title .*|menu title Ravana OS 1.0|g' isolinux/menu.cfg
+grub_entry() { # title, key, Linux version, options
+    printf 'menuentry "%s" --hotkey=%s {\n\tlinux\t/live/vmlinuz-%s %s findiso=${iso_path}\n\tinitrd\t/live/initrd.img-%s\n}\n' "$1" "$2" "$3" "$4" "$3"
+}
+{
+    echo 'source /boot/grub/config.cfg'
+    if [ -n "$newest" ]; then
+        # The PC tells which year its firmware is from. Newer PCs start with the newer Linux.
+        cat <<'CFG'
+if [ "${grub_platform}" = "efi" ]; then
+	insmod smbios
+	insmod regexp
+	if smbios --type 0 --get-string 8 --set made; then
+		if regexp '/(202[5-9]|20[3-9][0-9])$' "$made"; then
+			set default=1
+		fi
+	fi
+fi
+CFG
+    fi
+    grub_entry "Ravana OS" l "$steady" "$options"
+    [ -z "$newest" ] || grub_entry "Ravana OS for PCs from 2025 or later" n "$newest" "$options"
+    grub_entry "Ravana OS with screen reader" s "$steady" "$options ravana.reader"
+    grub_entry "Ravana OS with simple graphics, if the screen stays black" g "$steady" "$plain nomodeset"
+    cat <<'CFG'
+if [ "${grub_platform}" = "efi" ]; then
+	menuentry "This PC's firmware settings" --hotkey=f {
+		fwsetup
+	}
+fi
+CFG
+    grub_entry "Check this USB stick for errors" v "$steady" "$(printf '%s' "$options" | sed 's/ quiet//; s/ splash//') verify-checksums"
+} > boot/grub/grub.new
+mv boot/grub/grub.new boot/grub/grub.cfg
+
+if [ -d isolinux ]; then
+    ln -f "live/vmlinuz-$steady" live/vmlinuz
+    ln -f "live/initrd.img-$steady" live/initrd.img
+    entry() { # name, title, kernel, initrd, options, "menu default" or nothing
+        printf 'label %s\n\tmenu label %s\n%s\tlinux /live/%s\n\tinitrd /live/%s\n\tappend %s\n\n' "$1" "$2" "$6" "$3" "$4" "$5"
+    }
+    {
+        entry steady '^Ravana OS' vmlinuz initrd.img "$options" $'\tmenu default\n'
+        if [ -n "$newest" ]; then
+            ln -f "live/vmlinuz-$newest" live/vmlinuz2
+            ln -f "live/initrd.img-$newest" live/initrd2.img
+            entry newest 'Ravana OS for PCs from ^2025 or later' vmlinuz2 initrd2.img "$options" ''
+        fi
+        entry reader 'Ravana OS with ^screen reader' vmlinuz initrd.img "$options ravana.reader" ''
+        entry simple 'Ravana OS with simple ^graphics, if the screen stays black' vmlinuz initrd.img "$plain nomodeset" ''
+    } > isolinux/live.cfg
+    [ -f isolinux/menu.cfg ] && sed -i 's|^menu title .*|menu title Ravana OS 1.0|' isolinux/menu.cfg
 fi

@@ -1,0 +1,3 @@
+# The clipboard history (Meta+V) is forgotten at sign-out, so nothing copied stays on the disk
+[General]
+KeepClipboardContents=false

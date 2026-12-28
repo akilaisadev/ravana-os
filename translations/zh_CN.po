@@ -1,0 +1,999 @@
+# Chinese (Simplified) for the words of Ravana OS itself. Written by machine, not yet read by a native speaker.
+msgid ""
+msgstr "Language: zh_CN\nContent-Type: text/plain; charset=UTF-8\n"
+
+msgid "Reconnects when Wi-Fi drops or gets stuck."
+msgstr "Wi-Fi 断开或卡住时自动重新连接。"
+
+msgid "Automatic"
+msgstr "自动"
+
+msgid "Uses your router or internet provider. Not with Private DNS."
+msgstr "使用路由器或网络运营商提供的服务。不能与私密 DNS 同时使用。"
+
+msgid "Balanced"
+msgstr "均衡"
+
+msgid "Every app gets a fair share."
+msgstr "每个应用公平共享网络。"
+
+msgid "Calls first"
+msgstr "通话优先"
+
+msgid "Zoom, Meet, Teams and Discord stay clear while something loads. Loads take a little longer."
+msgstr "下载时 Zoom、Meet、Teams 和 Discord 依然清晰。下载会稍慢一些。"
+
+msgid "Games first"
+msgstr "游戏优先"
+
+msgid "Keeps the delay low while something loads. Loads take a little longer, and it uses more battery."
+msgstr "下载时保持低延迟。下载会稍慢，也更耗电。"
+
+msgid "Off. If Wi-Fi gets stuck, reconnect from the panel."
+msgstr "已关闭。如果 Wi-Fi 卡住，请从面板重新连接。"
+
+msgid "Connected"
+msgstr "已连接"
+
+msgid "Steady"
+msgstr "稳定"
+
+msgid "Uneven"
+msgstr "有波动"
+
+msgid "Unsteady"
+msgstr "不稳定"
+
+msgid "Network"
+msgstr "网络"
+
+msgid "Checking"
+msgstr "正在检查"
+
+msgid "Reading your connection"
+msgstr "正在读取连接状态"
+
+msgid "What goes first"
+msgstr "优先顺序"
+
+msgid "Firewall"
+msgstr "防火墙"
+
+msgid "Private DNS"
+msgstr "私密 DNS"
+
+msgid "Repair by itself"
+msgstr "自动修复"
+
+msgid "Open"
+msgstr "打开"
+
+msgid "Open a port"
+msgstr "开放端口"
+
+msgid "Lets other devices reach a server or game on this PC."
+msgstr "允许其他设备访问此电脑上的服务器或游戏。"
+
+msgid "Who looks up site names (DNS)"
+msgstr "由谁查询网站名称（DNS）"
+
+msgid "For Wi-Fi and cable. A VPN keeps using its own."
+msgstr "适用于 Wi-Fi 和有线网络。VPN 仍使用自己的设置。"
+
+msgid "No answer"
+msgstr "无响应"
+
+msgid "Reconnects when Wi-Fi drops or gets stuck. Last done today at {time}."
+msgstr "Wi-Fi 断开或卡住时自动重新连接。上次：今天 {time}。"
+
+msgid "Reconnects when Wi-Fi drops or gets stuck. Last done on {day} at {time}."
+msgstr "Wi-Fi 断开或卡住时自动重新连接。上次：{day} {time}。"
+
+msgid "Delay over the last minute"
+msgstr "最近一分钟的延迟"
+
+msgid "Delay, last minute"
+msgstr "延迟，最近一分钟"
+
+msgid "Port to open"
+msgstr "要开放的端口"
+
+msgid "Not connected"
+msgstr "未连接"
+
+msgid "Pick a network from the panel beside the clock."
+msgstr "请从时钟旁的面板选择网络。"
+
+msgid "Turned on, but not running. Switch it off and on again."
+msgstr "已开启但未运行。请关闭后再打开。"
+
+msgid "Paused, because this network blocks it. It comes back by itself."
+msgstr "已暂停，因为此网络阻止了它。之后会自动恢复。"
+
+msgid "Close"
+msgstr "关闭"
+
+msgid "Open to other devices"
+msgstr "对其他设备开放"
+
+msgid "Can't read"
+msgstr "无法读取"
+
+msgid "The network status couldn't be read."
+msgstr "无法读取网络状态。"
+
+msgid "Connected to {name} at {rate}."
+msgstr "已连接到 {name}，速率 {rate}。"
+
+msgid "Connected to {name}."
+msgstr "已连接到 {name}。"
+
+msgid "Connected by Wi-Fi at {rate}."
+msgstr "已通过 Wi-Fi 连接，速率 {rate}。"
+
+msgid "Connected by cable at {rate}."
+msgstr "已通过网线连接，速率 {rate}。"
+
+msgid "Connected by Wi-Fi."
+msgstr "已通过 Wi-Fi 连接。"
+
+msgid "Connected by cable."
+msgstr "已通过网线连接。"
+
+msgid "Nobody can connect to this computer unless you allow it."
+msgstr "未经你允许，任何人都无法连接到这台电脑。"
+
+msgid "Off. Other devices on your network can reach this computer."
+msgstr "已关闭。你网络中的其他设备可以访问这台电脑。"
+
+msgid "The network can't read or change which names you look up."
+msgstr "网络无法读取或更改你查询的名称。"
+
+msgid "Off. The network can read which names you look up."
+msgstr "已关闭。网络可以看到你查询的名称。"
+
+msgid "%-d %B"
+msgstr "%-m月%-d日"
+
+msgid "No reply to the delay test. The internet may be down, or this network blocks the test."
+msgstr "延迟测试没有回应。可能是网络中断，或此网络阻止了测试。"
+
+msgid "No long delays in the last minute."
+msgstr "最近一分钟没有长延迟。"
+
+msgid "1 long delay in the last minute."
+msgstr "最近一分钟有 1 次长延迟。"
+
+msgid "{n} long delays in the last minute."
+msgstr "最近一分钟有 {n} 次长延迟。"
+
+msgid "Measuring the delay."
+msgstr "正在测量延迟。"
+
+msgid "Close port {port}"
+msgstr "关闭端口 {port}"
+
+msgid "Port {port}"
+msgstr "端口 {port}"
+
+msgid "That change didn't go through. Try again."
+msgstr "更改未成功。请重试。"
+
+msgid "Ravana OS Update"
+msgstr "Ravana OS 更新"
+
+msgid "Check now"
+msgstr "立即检查"
+
+msgid "Update all"
+msgstr "全部更新"
+
+msgid "Cancel"
+msgstr "取消"
+
+msgid "Dismiss"
+msgstr "忽略"
+
+msgid "Update"
+msgstr "更新"
+
+msgid "Show list"
+msgstr "显示列表"
+
+msgid "Hide list"
+msgstr "隐藏列表"
+
+msgid "System packages"
+msgstr "系统软件包"
+
+msgid "Apps"
+msgstr "应用"
+
+msgid "Updates"
+msgstr "更新"
+
+msgid "Install security fixes automatically"
+msgstr "自动安装安全修复"
+
+msgid "Debian and Peach only. Never restarts your PC."
+msgstr "仅限 Debian 和 Peach。绝不会重启你的电脑。"
+
+msgid "Check for updates"
+msgstr "检查更新"
+
+msgid "6 hours"
+msgstr "6 小时"
+
+msgid "Daily"
+msgstr "每天"
+
+msgid "Weekly"
+msgstr "每周"
+
+msgid "Never"
+msgstr "从不"
+
+msgid "Pause"
+msgstr "暂停"
+
+msgid "Resume"
+msgstr "恢复"
+
+msgid "Pause updates"
+msgstr "暂停更新"
+
+msgid "For 24 hours"
+msgstr "24 小时"
+
+msgid "For 7 days"
+msgstr "7 天"
+
+msgid "Until I resume"
+msgstr "直到我恢复"
+
+msgid "Automatic updates"
+msgstr "自动更新"
+
+msgid "Everything else waits for you to press Update."
+msgstr "其他内容会等你点击“更新”。"
+
+msgid "Save now"
+msgstr "立即保存"
+
+msgid "Save the system as it is now"
+msgstr "保存系统当前状态"
+
+msgid "Reading"
+msgstr "正在读取"
+
+msgid "Ravana OS saves itself before every update. If the PC no longer starts, choose \"Go back to an earlier state\" in the start menu."
+msgstr "Ravana OS 会在每次更新前保存自身。如果电脑无法启动，请在启动菜单中选择“Go back to an earlier state”。"
+
+msgid "Support for the newest PCs"
+msgstr "支持最新的电脑"
+
+msgid "This PC"
+msgstr "此电脑"
+
+msgid "Newer Linux and graphics. Try it if Wi-Fi, sound or the screen don't work properly. Needs a restart."
+msgstr "更新的 Linux 和显卡驱动。如果 Wi-Fi、声音或屏幕不正常，可以试试。需要重启。"
+
+msgid "On. Its updates wait for you to press Update."
+msgstr "已开启。其更新会等你点击“更新”。"
+
+msgid "Not with the NVIDIA driver on this PC."
+msgstr "此电脑使用 NVIDIA 驱动，无法启用。"
+
+msgid "Show activity"
+msgstr "显示活动"
+
+msgid "Hide activity"
+msgstr "隐藏活动"
+
+msgid "Activity"
+msgstr "活动"
+
+msgid "%-d %B, %H:%M"
+msgstr "%-m月%-d日 %H:%M"
+
+msgid "%-d %B %Y, %H:%M"
+msgstr "%Y年%-m月%-d日 %H:%M"
+
+msgid "Packages to update"
+msgstr "待更新的软件包"
+
+msgid "Nothing is installed until you press Update, except security fixes if you turned them on."
+msgstr "在你点击“更新”之前不会安装任何内容，已开启的安全修复除外。"
+
+msgid "Up to date"
+msgstr "已是最新"
+
+msgid "Can't check"
+msgstr "无法检查"
+
+msgid "The update status couldn't be read. Press Check now to try again."
+msgstr "无法读取更新状态。请点击“立即检查”重试。"
+
+msgid "Ravana OS releases can't be reached. Check your connection."
+msgstr "无法访问 Ravana OS 版本信息。请检查网络连接。"
+
+msgid "Waiting for your password if it's needed"
+msgstr "如有需要，请输入密码"
+
+msgid "Cancelling"
+msgstr "正在取消"
+
+msgid "Go back"
+msgstr "还原"
+
+msgid "Go back and restart"
+msgstr "还原并重启"
+
+msgid "Go back to this moment? {time}"
+msgstr "还原到这个时间点？{time}"
+
+msgid "Go back to: {time}"
+msgstr "还原到：{time}"
+
+msgid "Delete the save from: {time}"
+msgstr "删除此保存：{time}"
+
+msgid "Restart to finish going back."
+msgstr "重启以完成还原。"
+
+msgid "The system, its settings and apps from Debian go back to that moment, and so does your password if you changed it since. Your files and apps from the Store stay as they are. You can undo this too."
+msgstr "系统、系统设置和来自 Debian 的应用会回到那个时间点；如果之后改过密码，密码也会恢复。你的文件和来自商店的应用保持不变。此操作也可以撤销。"
+
+msgid "That didn't work. Try again."
+msgstr "操作未成功。请重试。"
+
+msgid "Today, {time}"
+msgstr "今天 {time}"
+
+msgid "Yesterday, {time}"
+msgstr "昨天 {time}"
+
+msgid "Before {n} system updates"
+msgstr "{n} 项系统更新之前"
+
+msgid "Before 1 system update"
+msgstr "1 项系统更新之前"
+
+msgid "Before Ravana OS {version}"
+msgstr "Ravana OS {version} 之前"
+
+msgid "Before going back"
+msgstr "还原之前"
+
+msgid "Before newest PC support"
+msgstr "启用新电脑支持之前"
+
+msgid "Before the steady Linux"
+msgstr "切换到稳定版 Linux 之前"
+
+msgid "Saved by you"
+msgstr "由你保存"
+
+msgid "Updating"
+msgstr "正在更新"
+
+msgid "Saving"
+msgstr "正在保存"
+
+msgid "Pausing"
+msgstr "正在暂停"
+
+msgid "Resuming"
+msgstr "正在恢复"
+
+msgid "Preparing"
+msgstr "正在准备"
+
+msgid "Checking for updates"
+msgstr "正在检查更新"
+
+msgid "Updating Ravana OS"
+msgstr "正在更新 Ravana OS"
+
+msgid "Updating system packages"
+msgstr "正在更新系统软件包"
+
+msgid "Updating apps"
+msgstr "正在更新应用"
+
+msgid "Restart to finish"
+msgstr "重启以完成"
+
+msgid "Updates are installed. They take effect after a restart."
+msgstr "更新已安装，重启后生效。"
+
+msgid "1 update ready"
+msgstr "1 项更新可用"
+
+msgid "{n} updates ready"
+msgstr "{n} 项更新可用"
+
+msgid "1 package to update"
+msgstr "1 个软件包待更新"
+
+msgid "{n} packages to update"
+msgstr "{n} 个软件包待更新"
+
+msgid "{names} and {n} more"
+msgstr "{names} 等，另有 {n} 个"
+
+msgid "Version {current}"
+msgstr "版本 {current}"
+
+msgid "Version {new} is ready. You have {current}."
+msgstr "版本 {new} 已可用。当前为 {current}。"
+
+msgid "Paused"
+msgstr "已暂停"
+
+msgid "Paused until you resume"
+msgstr "已暂停，直到你恢复"
+
+msgid "Paused until %A %-d %B, %H:%M"
+msgstr "暂停至 %-m月%-d日 %A %H:%M"
+
+msgid "Stops checks and automatic fixes"
+msgstr "停止检查和自动修复"
+
+msgid "Unknown"
+msgstr "未知"
+
+msgid "That didn't finish"
+msgstr "未能完成"
+
+msgid "Check your connection, then try again."
+msgstr "请检查网络连接后重试。"
+
+msgid "Delete"
+msgstr "删除"
+
+msgid "Show fewer"
+msgstr "显示较少"
+
+msgid "Show all {n}"
+msgstr "显示全部 {n} 个"
+
+msgid "Takes a second. Useful before you try something out."
+msgstr "只需一秒。适合在尝试新东西之前使用。"
+
+msgid "Works after Ravana OS is installed."
+msgstr "安装 Ravana OS 后可用。"
+
+msgid "This disk was set up before Ravana OS could go back. A new install can."
+msgstr "此磁盘是在 Ravana OS 支持还原之前设置的。重新安装后即可使用。"
+
+msgid "Still updating"
+msgstr "仍在更新"
+
+msgid "Packages are being installed. Close this window when that finishes."
+msgstr "正在安装软件包。完成后再关闭此窗口。"
+
+msgid "Windows apps open with {app}"
+msgstr "Windows 应用用 {app} 打开"
+
+msgid "It runs many Windows apps, but not all of them. Open only files you trust: a harmful Windows app can still reach your files."
+msgstr "它能运行许多 Windows 应用，但不是全部。只打开你信任的文件：有害的 Windows 应用仍可访问你的文件。"
+
+msgid "Office files open with {app}"
+msgstr "办公文件用 {app} 打开"
+
+msgid "It opens and saves Word, Excel and PowerPoint files too."
+msgstr "它也能打开和保存 Word、Excel 和 PowerPoint 文件。"
+
+msgid "Torrents open with {app}"
+msgstr "种子文件用 {app} 打开"
+
+msgid "No app opens this file yet"
+msgstr "还没有应用能打开此文件"
+
+msgid "Open the Store"
+msgstr "打开商店"
+
+msgid "This app didn't come from the Store, so nobody has checked it. It can read your files and use the internet."
+msgstr "此应用不是来自商店，没有人检查过。它可以读取你的文件并使用网络。"
+
+msgid "Open it only if you trust the place you got it from."
+msgstr "仅在你信任其来源时打开。"
+
+msgid "This app can't be opened from here"
+msgstr "无法从这里打开此应用"
+
+msgid "The folder it is in doesn't allow apps to run. Move it to your Home folder and try again."
+msgstr "它所在的文件夹不允许运行应用。请移动到主文件夹后重试。"
+
+msgid "“{file}” needs {app}, a free app from the Store."
+msgstr "“{file}”需要 {app}，它是商店里的免费应用。"
+
+msgid "Get {app}"
+msgstr "获取 {app}"
+
+msgid "“{file}” is a file of the type “{type}”. Look for an app in the Store."
+msgstr "“{file}”是“{type}”类型的文件。请在商店中查找应用。"
+
+msgid "Open “{file}”?"
+msgstr "打开“{file}”？"
+
+msgid "OK"
+msgstr "好"
+
+msgid "Typing"
+msgstr "输入"
+
+msgid "Languages"
+msgstr "语言"
+
+msgid "Ctrl+Space goes to the next language, then back to your keyboard."
+msgstr "按 Ctrl+空格 切换到下一种语言，然后回到你的键盘。"
+
+msgid "Not in this session"
+msgstr "此会话不可用"
+
+msgid "Sign out and choose Plasma (Wayland) to use these languages."
+msgstr "请注销并选择 Plasma (Wayland) 以使用这些语言。"
+
+msgid "Ready. Press Ctrl+Space in any app."
+msgstr "已就绪。在任意应用中按 Ctrl+空格。"
+
+msgid "Choose the languages you write in."
+msgstr "选择你书写所用的语言。"
+
+msgid "Every other language"
+msgstr "其他所有语言"
+
+msgid "Keyboard layouts"
+msgstr "键盘布局"
+
+msgid "Russian, Arabic, Greek, Thai and most others only need their own keyboard layout."
+msgstr "俄语、阿拉伯语、希腊语、泰语等大多数语言只需要各自的键盘布局。"
+
+msgid "Chinese, Simplified"
+msgstr "简体中文"
+
+msgid "Chinese, Traditional"
+msgstr "繁体中文"
+
+msgid "Japanese"
+msgstr "日语"
+
+msgid "Korean"
+msgstr "韩语"
+
+msgid "Vietnamese"
+msgstr "越南语"
+
+msgid "Sinhala"
+msgstr "僧伽罗语"
+
+msgid "Tamil"
+msgstr "泰米尔语"
+
+msgid "Hindi"
+msgstr "印地语"
+
+msgid "Bengali"
+msgstr "孟加拉语"
+
+msgid "Telugu"
+msgstr "泰卢固语"
+
+msgid "Marathi"
+msgstr "马拉地语"
+
+msgid "Gujarati"
+msgstr "古吉拉特语"
+
+msgid "Kannada"
+msgstr "卡纳达语"
+
+msgid "Malayalam"
+msgstr "马拉雅拉姆语"
+
+msgid "Punjabi"
+msgstr "旁遮普语"
+
+msgid "Type Pinyin"
+msgstr "输入拼音"
+
+msgid "Type Zhuyin"
+msgstr "输入注音"
+
+msgid "Type Romaji"
+msgstr "输入罗马字"
+
+msgid "Type Hangul"
+msgstr "输入韩文字母"
+
+msgid "Type Telex"
+msgstr "输入 Telex"
+
+msgid "Type how it sounds"
+msgstr "按发音输入"
+
+msgid "Progress"
+msgstr "进度"
+
+msgid "Blades:"
+msgstr "刀瓣："
+
+msgid "Light the blade of the space I am in"
+msgstr "点亮当前空间对应的刀瓣"
+
+msgid "Off"
+msgstr "关"
+
+msgid "On"
+msgstr "开"
+
+msgid "Not in use"
+msgstr "未使用"
+
+msgid "By cable"
+msgstr "有线"
+
+msgid "Connecting"
+msgstr "正在连接"
+
+msgid "%1 h %2 min"
+msgstr "%1 小时 %2 分钟"
+
+msgid "%1 min"
+msgstr "%1 分钟"
+
+msgid "Full"
+msgstr "已充满"
+
+msgid "%1%, charging"
+msgstr "%1%，正在充电"
+
+msgid "%1%, %2 left"
+msgstr "%1%，剩余 %2"
+
+msgid "Battery %1%"
+msgstr "电池 %1%"
+
+msgid "Network, sound, battery and notifications"
+msgstr "网络、声音、电池和通知"
+
+msgid "Back"
+msgstr "返回"
+
+msgid "Networks"
+msgstr "网络"
+
+msgid "No networks in reach yet. Still looking."
+msgstr "附近暂无网络，仍在搜索。"
+
+msgid "Wi-Fi is off. Turn it on to see networks."
+msgstr "Wi-Fi 已关闭。打开后可查看网络。"
+
+msgid "Saved"
+msgstr "已保存"
+
+msgid "Open: anyone can listen in"
+msgstr "开放网络：任何人都可窃听"
+
+msgid "Disconnect"
+msgstr "断开"
+
+msgid "Password for %1"
+msgstr "%1 的密码"
+
+msgid "Password"
+msgstr "密码"
+
+msgid "Connect"
+msgstr "连接"
+
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgid "Bluetooth"
+msgstr "蓝牙"
+
+msgid "Not available"
+msgstr "不可用"
+
+msgid "%1 devices"
+msgstr "%1 台设备"
+
+msgid "Blocking visitors"
+msgstr "正在阻止访客"
+
+msgid "Calls go in front"
+msgstr "通话优先"
+
+msgid "Night look"
+msgstr "夜间外观"
+
+msgid "Quiet"
+msgstr "安静"
+
+msgid "No pop-ups"
+msgstr "无弹窗"
+
+msgid "Turn sound on"
+msgstr "打开声音"
+
+msgid "Mute"
+msgstr "静音"
+
+msgid "Volume"
+msgstr "音量"
+
+msgid "Brightness of %1"
+msgstr "%1 的亮度"
+
+msgid "Plugged in"
+msgstr "已接通电源"
+
+msgid "Settings"
+msgstr "设置"
+
+msgid "Lock"
+msgstr "锁定"
+
+msgid "Turn off or restart"
+msgstr "关机或重启"
+
+msgid "%1: more choices"
+msgstr "%1：更多选项"
+
+msgid "Search"
+msgstr "搜索"
+
+msgid "Find an app, a file or a setting"
+msgstr "查找应用、文件或设置"
+
+msgid "Search apps, files and settings"
+msgstr "搜索应用、文件和设置"
+
+msgid "Pick up again"
+msgstr "继续使用"
+
+msgid "All apps"
+msgstr "所有应用"
+
+msgid "Nothing on this computer matches that."
+msgstr "此电脑上没有匹配的内容。"
+
+msgid "Search the web"
+msgstr "搜索网页"
+
+msgid "Click to see all your spaces, scroll to change space"
+msgstr "点击查看所有空间，滚动切换空间"
+
+msgid "Show all spaces"
+msgstr "显示所有空间"
+
+msgid "Show all ten spaces"
+msgstr "显示全部十个空间"
+
+msgid "Your ten spaces"
+msgstr "你的十个空间"
+
+msgid "Give each part of your day its own space. The ones you let rest give memory back, while music, calls and downloads go on."
+msgstr "为一天中的每件事安排各自的空间。休息中的空间会释放内存，而音乐、通话和下载会继续。"
+
+msgid "Rest the others"
+msgstr "让其他空间休息"
+
+msgid "Let it rest"
+msgstr "让它休息"
+
+msgid "Nothing open here"
+msgstr "这里没有打开的内容"
+
+msgid "Open an app and this space becomes yours."
+msgstr "打开一个应用，这个空间就是你的。"
+
+msgid "Resting"
+msgstr "休息中"
+
+msgid "Awake"
+msgstr "活动中"
+
+msgid "Completed"
+msgstr "已完成"
+
+msgid "Connecting to Ravana Servers..."
+msgstr "正在连接 Ravana 服务器..."
+
+msgid "Checking package catalog"
+msgstr "正在检查软件包目录"
+
+msgid "Checking Ravana Servers..."
+msgstr "正在检查 Ravana 服务器..."
+
+msgid "Verifying update integrity..."
+msgstr "正在验证更新..."
+
+msgid "Checking the checksum and signature"
+msgstr "正在检查校验和与签名"
+
+msgid "System packages up to date"
+msgstr "系统软件包已是最新"
+
+msgid "System packages updated"
+msgstr "系统软件包已更新"
+
+msgid "Installing system packages..."
+msgstr "正在安装系统软件包..."
+
+msgid "Downloading system updates from Ravana Servers..."
+msgstr "正在下载系统更新..."
+
+msgid "Updating apps from Ravana Servers..."
+msgstr "正在更新应用..."
+
+msgid "Apps up to date"
+msgstr "应用已是最新"
+
+msgid "App updates complete"
+msgstr "应用更新完成"
+
+msgid "Checking what is available..."
+msgstr "正在检查可用内容..."
+
+msgid "Downloading..."
+msgstr "正在下载..."
+
+msgid "Installing..."
+msgstr "正在安装..."
+
+msgid "Cleaning up..."
+msgstr "正在清理..."
+
+msgid "Done"
+msgstr "完成"
+
+msgid "Restart to use it"
+msgstr "重启后可用"
+
+msgid "Connection, DNS & Firewall"
+msgstr "连接、DNS 与防火墙"
+
+msgid "Measure your connection, prioritise games and calls, and manage DNS and the firewall"
+msgstr "测量连接、优先处理游戏和通话，并管理 DNS 与防火墙"
+
+msgid "Languages to type in"
+msgstr "输入语言"
+
+msgid "Type Chinese, Japanese, Korean, Vietnamese, Sinhala, Tamil, Hindi and more"
+msgstr "输入中文、日语、韩语、越南语、僧伽罗语、泰米尔语、印地语等"
+
+msgid "Software & System Updater"
+msgstr "软件与系统更新"
+
+msgid "Check for, install, schedule, or pause updates"
+msgstr "检查、安装、计划或暂停更新"
+
+msgid "9.9.9.9. Blocks known malicious sites."
+msgstr "9.9.9.9。阻止已知的恶意网站。"
+
+msgid "1 system update"
+msgstr "1 项系统更新"
+
+msgid "{n} system updates"
+msgstr "{n} 项系统更新"
+
+msgid "1 app update"
+msgstr "1 项应用更新"
+
+msgid "{n} app updates"
+msgstr "{n} 项应用更新"
+
+msgid "Updates are ready"
+msgstr "有可用更新"
+
+msgid "{list}. Open Ravana OS Update when it suits you."
+msgstr "{list}。方便时请打开“Ravana OS 更新”。"
+
+msgid "Private DNS is paused"
+msgstr "私密 DNS 已暂停"
+
+msgid "This network blocks it. It comes back by itself when you can use it again."
+msgstr "此网络阻止了它。可用时会自动恢复。"
+
+msgid "Before a change to apps or system"
+msgstr "应用或系统更改之前"
+
+msgid "Home"
+msgstr "主页"
+
+msgid "Web"
+msgstr "网页"
+
+msgid "Work"
+msgstr "工作"
+
+msgid "Study"
+msgstr "学习"
+
+msgid "Code"
+msgstr "代码"
+
+msgid "Chat"
+msgstr "聊天"
+
+msgid "Music"
+msgstr "音乐"
+
+msgid "Photos"
+msgstr "照片"
+
+msgid "Play"
+msgstr "娱乐"
+
+msgid "Spare"
+msgstr "备用"
+
+msgid "That password is not right. Try again."
+msgstr "密码不正确。请重试。"
+
+msgid "Account name"
+msgstr "账户名"
+
+msgid "Caps Lock is on"
+msgstr "大写锁定已开启"
+
+msgid "Signing in"
+msgstr "正在登录"
+
+msgid "Keyboard layout"
+msgstr "键盘布局"
+
+msgid "Desktop"
+msgstr "桌面"
+
+msgid "Pick an account"
+msgstr "选择账户"
+
+msgid "Use another account"
+msgstr "使用其他账户"
+
+msgid "Sleep"
+msgstr "睡眠"
+
+msgid "Restart"
+msgstr "重启"
+
+msgid "Turn off"
+msgstr "关机"
+
+msgid "Switch user"
+msgstr "切换用户"
+
+msgid "Your ten spaces are waiting as you left them."
+msgstr "你的十个空间仍保持原样。"
+
+msgid "Hide password"
+msgstr "隐藏密码"
+
+msgid "Show password"
+msgstr "显示密码"
+
+msgid "Made by"
+msgstr "出品"
+
+msgid "Ten spaces, one crown"
+msgstr "十个空间，一顶皇冠"
+
+msgid "Give each job its own space. Click the crown in the bar to see all ten."
+msgstr "为每项工作安排单独的空间。点击任务栏中的皇冠查看全部十个。"
+
+msgid "Everything in one search"
+msgstr "一次搜索，应有尽有"
+
+msgid "Press the magnifier and start typing to find an app or a setting."
+msgstr "点击放大镜并输入，即可查找应用或设置。"
+
+msgid "Day or night"
+msgstr "白天或夜晚"
+
+msgid "Change the whole look at any time from the panel beside the clock."
+msgstr "随时可在时钟旁的面板中更换整体外观。"

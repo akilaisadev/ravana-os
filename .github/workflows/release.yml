@@ -21,27 +21,32 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Determine version
         id: ver
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            VER="${{ inputs.version }}"
-          else
-            VER="${GITHUB_REF_NAME}"
-          fi
+          VER="${INPUT_VERSION:-$GITHUB_REF_NAME}"
           VER="${VER#v}"
+          [[ "$VER" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]] || { echo "::error::Not a stable version: $VER"; exit 1; }
           echo "version=$VER" >> "$GITHUB_OUTPUT"
           echo "tag=v$VER" >> "$GITHUB_OUTPUT"
 
-      - name: Build ravana-os-system .deb
+      - name: Build and sign ravana-os-system .deb
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+          REQUIRE_SIGNATURE: '1'
         run: |
           chmod +x scripts/build-deb.sh
-          scripts/build-deb.sh "${{ steps.ver.outputs.version }}"
+          scripts/build-deb.sh "$VERSION"
 
       - name: Publish stable GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
           name: "Ravana OS ${{ steps.ver.outputs.tag }}"
@@ -50,10 +55,11 @@ jobs:
           body: |
             Stable release **Ravana OS ${{ steps.ver.outputs.tag }}**.
 
-            Installed Ravana OS PCs update automatically via `ravana-os-update.timer`, or immediately with:
+            Installed Ravana OS PCs show this in the Update Center, or install it from a terminal with:
             ```bash
             sudo ravana-update
             ```
           files: |
             output/ravana-os-system_*.deb
             output/ravana-os-system_*.deb.sha256
+            output/ravana-os-system_*.deb.sig

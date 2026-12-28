@@ -1,0 +1,999 @@
+# Sinhala for the words of Ravana OS itself. Written by machine, not yet read by a native speaker.
+msgid ""
+msgstr "Language: si\nContent-Type: text/plain; charset=UTF-8\n"
+
+msgid "Reconnects when Wi-Fi drops or gets stuck."
+msgstr "Wi-Fi විසන්ධි වූ විට හෝ හිරවූ විට නැවත සම්බන්ධ කරයි."
+
+msgid "Automatic"
+msgstr "ස්වයංක්‍රීය"
+
+msgid "Uses your router or internet provider. Not with Private DNS."
+msgstr "ඔබේ රවුටරය හෝ අන්තර්ජාල සැපයුම්කරු භාවිත කරයි. පුද්ගලික DNS සමඟ නොවේ."
+
+msgid "Balanced"
+msgstr "සමබර"
+
+msgid "Every app gets a fair share."
+msgstr "සෑම යෙදුමකටම සාධාරණ කොටසක් ලැබේ."
+
+msgid "Calls first"
+msgstr "ඇමතුම් පළමුව"
+
+msgid "Zoom, Meet, Teams and Discord stay clear while something loads. Loads take a little longer."
+msgstr "යමක් බාගත වන විටත් Zoom, Meet, Teams සහ Discord පැහැදිලිව පවතී. බාගැනීම්වලට ටිකක් වැඩි කාලයක් ගතවේ."
+
+msgid "Games first"
+msgstr "ක්‍රීඩා පළමුව"
+
+msgid "Keeps the delay low while something loads. Loads take a little longer, and it uses more battery."
+msgstr "යමක් බාගත වන විට ප්‍රමාදය අඩුව තබයි. බාගැනීම්වලට ටිකක් වැඩි කාලයක් ගතවන අතර බැටරියද වැඩිපුර යයි."
+
+msgid "Off. If Wi-Fi gets stuck, reconnect from the panel."
+msgstr "අක්‍රියයි. Wi-Fi හිරවුවහොත් පැනලයෙන් නැවත සම්බන්ධ කරන්න."
+
+msgid "Connected"
+msgstr "සම්බන්ධයි"
+
+msgid "Steady"
+msgstr "ස්ථාවරයි"
+
+msgid "Uneven"
+msgstr "අසමානයි"
+
+msgid "Unsteady"
+msgstr "අස්ථාවරයි"
+
+msgid "Network"
+msgstr "ජාලය"
+
+msgid "Checking"
+msgstr "පරීක්ෂා කරමින්"
+
+msgid "Reading your connection"
+msgstr "ඔබේ සම්බන්ධතාව කියවමින්"
+
+msgid "What goes first"
+msgstr "මුලින්ම යන්නේ කුමක්ද"
+
+msgid "Firewall"
+msgstr "ෆයර්වෝලය"
+
+msgid "Private DNS"
+msgstr "පුද්ගලික DNS"
+
+msgid "Repair by itself"
+msgstr "තනිවම අලුත්වැඩියා වීම"
+
+msgid "Open"
+msgstr "විවෘත කරන්න"
+
+msgid "Open a port"
+msgstr "පෝර්ට් එකක් විවෘත කරන්න"
+
+msgid "Lets other devices reach a server or game on this PC."
+msgstr "මෙම පරිගණකයේ සේවාදායකයකට හෝ ක්‍රීඩාවකට වෙනත් උපාංගවලට පිවිසීමට ඉඩ දෙයි."
+
+msgid "Who looks up site names (DNS)"
+msgstr "වෙබ් අඩවි නම් සොයන්නේ කවුද (DNS)"
+
+msgid "For Wi-Fi and cable. A VPN keeps using its own."
+msgstr "Wi-Fi සහ කේබල් සඳහා. VPN එකක් තමන්ගේම එක භාවිත කරයි."
+
+msgid "No answer"
+msgstr "පිළිතුරක් නැත"
+
+msgid "Reconnects when Wi-Fi drops or gets stuck. Last done today at {time}."
+msgstr "Wi-Fi විසන්ධි වූ විට හෝ හිරවූ විට නැවත සම්බන්ධ කරයි. අවසන් වරට අද {time} ට."
+
+msgid "Reconnects when Wi-Fi drops or gets stuck. Last done on {day} at {time}."
+msgstr "Wi-Fi විසන්ධි වූ විට හෝ හිරවූ විට නැවත සම්බන්ධ කරයි. අවසන් වරට {day} {time} ට."
+
+msgid "Delay over the last minute"
+msgstr "පසුගිය විනාඩියේ ප්‍රමාදය"
+
+msgid "Delay, last minute"
+msgstr "ප්‍රමාදය, පසුගිය විනාඩිය"
+
+msgid "Port to open"
+msgstr "විවෘත කළ යුතු පෝර්ට් එක"
+
+msgid "Not connected"
+msgstr "සම්බන්ධ වී නැත"
+
+msgid "Pick a network from the panel beside the clock."
+msgstr "ඔරලෝසුව අසල පැනලයෙන් ජාලයක් තෝරන්න."
+
+msgid "Turned on, but not running. Switch it off and on again."
+msgstr "සක්‍රීයයි, නමුත් ධාවනය නොවේ. එය අක්‍රිය කර නැවත සක්‍රීය කරන්න."
+
+msgid "Paused, because this network blocks it. It comes back by itself."
+msgstr "මෙම ජාලය එය අවහිර කරන නිසා විරාම කර ඇත. එය තනිවම නැවත පැමිණේ."
+
+msgid "Close"
+msgstr "වසන්න"
+
+msgid "Open to other devices"
+msgstr "වෙනත් උපාංගවලට විවෘතයි"
+
+msgid "Can't read"
+msgstr "කියවිය නොහැක"
+
+msgid "The network status couldn't be read."
+msgstr "ජාල තත්ත්වය කියවීමට නොහැකි විය."
+
+msgid "Connected to {name} at {rate}."
+msgstr "{name} වෙත {rate} වේගයෙන් සම්බන්ධයි."
+
+msgid "Connected to {name}."
+msgstr "{name} වෙත සම්බන්ධයි."
+
+msgid "Connected by Wi-Fi at {rate}."
+msgstr "Wi-Fi හරහා {rate} වේගයෙන් සම්බන්ධයි."
+
+msgid "Connected by cable at {rate}."
+msgstr "කේබලය හරහා {rate} වේගයෙන් සම්බන්ධයි."
+
+msgid "Connected by Wi-Fi."
+msgstr "Wi-Fi හරහා සම්බන්ධයි."
+
+msgid "Connected by cable."
+msgstr "කේබලය හරහා සම්බන්ධයි."
+
+msgid "Nobody can connect to this computer unless you allow it."
+msgstr "ඔබ ඉඩ දෙන තුරු කිසිවෙකුට මෙම පරිගණකයට සම්බන්ධ විය නොහැක."
+
+msgid "Off. Other devices on your network can reach this computer."
+msgstr "අක්‍රියයි. ඔබේ ජාලයේ වෙනත් උපාංගවලට මෙම පරිගණකයට පිවිසිය හැක."
+
+msgid "The network can't read or change which names you look up."
+msgstr "ඔබ සොයන නම් කියවීමට හෝ වෙනස් කිරීමට ජාලයට නොහැක."
+
+msgid "Off. The network can read which names you look up."
+msgstr "අක්‍රියයි. ඔබ සොයන නම් ජාලයට කියවිය හැක."
+
+msgid "%-d %B"
+msgstr "%B %-d"
+
+msgid "No reply to the delay test. The internet may be down, or this network blocks the test."
+msgstr "ප්‍රමාද පරීක්ෂණයට පිළිතුරක් නැත. අන්තර්ජාලය නැතිව ඇති, නැතහොත් මෙම ජාලය පරීක්ෂණය අවහිර කරයි."
+
+msgid "No long delays in the last minute."
+msgstr "පසුගිය විනාඩියේ දිගු ප්‍රමාද නැත."
+
+msgid "1 long delay in the last minute."
+msgstr "පසුගිය විනාඩියේ දිගු ප්‍රමාද 1යි."
+
+msgid "{n} long delays in the last minute."
+msgstr "පසුගිය විනාඩියේ දිගු ප්‍රමාද {n}යි."
+
+msgid "Measuring the delay."
+msgstr "ප්‍රමාදය මනිමින්."
+
+msgid "Close port {port}"
+msgstr "පෝර්ට් {port} වසන්න"
+
+msgid "Port {port}"
+msgstr "පෝර්ට් {port}"
+
+msgid "That change didn't go through. Try again."
+msgstr "වෙනස සිදු වූයේ නැත. නැවත උත්සාහ කරන්න."
+
+msgid "Ravana OS Update"
+msgstr "Ravana OS යාවත්කාලීන"
+
+msgid "Check now"
+msgstr "දැන් පරීක්ෂා කරන්න"
+
+msgid "Update all"
+msgstr "සියල්ල යාවත්කාලීන කරන්න"
+
+msgid "Cancel"
+msgstr "අවලංගු කරන්න"
+
+msgid "Dismiss"
+msgstr "ඉවත් කරන්න"
+
+msgid "Update"
+msgstr "යාවත්කාලීන කරන්න"
+
+msgid "Show list"
+msgstr "ලැයිස්තුව පෙන්වන්න"
+
+msgid "Hide list"
+msgstr "ලැයිස්තුව සඟවන්න"
+
+msgid "System packages"
+msgstr "පද්ධති පැකේජ"
+
+msgid "Apps"
+msgstr "යෙදුම්"
+
+msgid "Updates"
+msgstr "යාවත්කාලීන"
+
+msgid "Install security fixes automatically"
+msgstr "ආරක්ෂක නිවැරදි කිරීම් ස්වයංක්‍රීයව ස්ථාපනය කරන්න"
+
+msgid "Debian and Peach only. Never restarts your PC."
+msgstr "Debian සහ Peach පමණි. කිසිවිටෙක ඔබේ පරිගණකය නැවත අරඹන්නේ නැත."
+
+msgid "Check for updates"
+msgstr "යාවත්කාලීන සොයන්න"
+
+msgid "6 hours"
+msgstr "පැය 6"
+
+msgid "Daily"
+msgstr "දිනපතා"
+
+msgid "Weekly"
+msgstr "සතිපතා"
+
+msgid "Never"
+msgstr "කිසිදා නැත"
+
+msgid "Pause"
+msgstr "විරාම කරන්න"
+
+msgid "Resume"
+msgstr "නැවත අරඹන්න"
+
+msgid "Pause updates"
+msgstr "යාවත්කාලීන විරාම කරන්න"
+
+msgid "For 24 hours"
+msgstr "පැය 24කට"
+
+msgid "For 7 days"
+msgstr "දින 7කට"
+
+msgid "Until I resume"
+msgstr "මා නැවත අරඹන තුරු"
+
+msgid "Automatic updates"
+msgstr "ස්වයංක්‍රීය යාවත්කාලීන"
+
+msgid "Everything else waits for you to press Update."
+msgstr "අනෙක් සියල්ල ඔබ යාවත්කාලීන කරන්න ඔබන තුරු රැඳී සිටී."
+
+msgid "Save now"
+msgstr "දැන් සුරකින්න"
+
+msgid "Save the system as it is now"
+msgstr "පද්ධතිය දැන් තිබෙන ආකාරයටම සුරකින්න"
+
+msgid "Reading"
+msgstr "කියවමින්"
+
+msgid "Ravana OS saves itself before every update. If the PC no longer starts, choose \"Go back to an earlier state\" in the start menu."
+msgstr "සෑම යාවත්කාලීනයකටම පෙර Ravana OS තමන්වම සුරකියි. පරිගණකය ආරම්භ නොවේ නම්, ආරම්භක මෙනුවේ \"Go back to an earlier state\" තෝරන්න."
+
+msgid "Support for the newest PCs"
+msgstr "නවතම පරිගණක සඳහා සහාය"
+
+msgid "This PC"
+msgstr "මෙම පරිගණකය"
+
+msgid "Newer Linux and graphics. Try it if Wi-Fi, sound or the screen don't work properly. Needs a restart."
+msgstr "නව Linux සහ ග්‍රැෆික්. Wi-Fi, ශබ්දය හෝ තිරය හරියට වැඩ නොකරන්නේ නම් උත්සාහ කරන්න. නැවත ආරම්භ කිරීම අවශ්‍යයි."
+
+msgid "On. Its updates wait for you to press Update."
+msgstr "සක්‍රීයයි. එහි යාවත්කාලීන ඔබ යාවත්කාලීන කරන්න ඔබන තුරු රැඳී සිටී."
+
+msgid "Not with the NVIDIA driver on this PC."
+msgstr "මෙම පරිගණකයේ NVIDIA ධාවකය සමඟ නොහැක."
+
+msgid "Show activity"
+msgstr "ක්‍රියාකාරකම් පෙන්වන්න"
+
+msgid "Hide activity"
+msgstr "ක්‍රියාකාරකම් සඟවන්න"
+
+msgid "Activity"
+msgstr "ක්‍රියාකාරකම්"
+
+msgid "%-d %B, %H:%M"
+msgstr "%B %-d, %H:%M"
+
+msgid "%-d %B %Y, %H:%M"
+msgstr "%Y %B %-d, %H:%M"
+
+msgid "Packages to update"
+msgstr "යාවත්කාලීන කළ යුතු පැකේජ"
+
+msgid "Nothing is installed until you press Update, except security fixes if you turned them on."
+msgstr "ඔබ යාවත්කාලීන කරන්න ඔබන තුරු කිසිවක් ස්ථාපනය නොවේ, ඔබ සක්‍රීය කළ ආරක්ෂක නිවැරදි කිරීම් හැර."
+
+msgid "Up to date"
+msgstr "යාවත්කාලීනයි"
+
+msgid "Can't check"
+msgstr "පරීක්ෂා කළ නොහැක"
+
+msgid "The update status couldn't be read. Press Check now to try again."
+msgstr "යාවත්කාලීන තත්ත්වය කියවීමට නොහැකි විය. නැවත උත්සාහ කිරීමට දැන් පරීක්ෂා කරන්න ඔබන්න."
+
+msgid "Ravana OS releases can't be reached. Check your connection."
+msgstr "Ravana OS නිකුතු වෙත පිවිසිය නොහැක. ඔබේ සම්බන්ධතාව පරීක්ෂා කරන්න."
+
+msgid "Waiting for your password if it's needed"
+msgstr "අවශ්‍ය නම් ඔබේ මුරපදය එනතුරු"
+
+msgid "Cancelling"
+msgstr "අවලංගු කරමින්"
+
+msgid "Go back"
+msgstr "ආපසු යන්න"
+
+msgid "Go back and restart"
+msgstr "ආපසු ගොස් නැවත අරඹන්න"
+
+msgid "Go back to this moment? {time}"
+msgstr "මෙම මොහොතට ආපසු යනවාද? {time}"
+
+msgid "Go back to: {time}"
+msgstr "ආපසු යන්න: {time}"
+
+msgid "Delete the save from: {time}"
+msgstr "මෙම සුරැකීම මකන්න: {time}"
+
+msgid "Restart to finish going back."
+msgstr "ආපසු යාම අවසන් කිරීමට නැවත අරඹන්න."
+
+msgid "The system, its settings and apps from Debian go back to that moment, and so does your password if you changed it since. Your files and apps from the Store stay as they are. You can undo this too."
+msgstr "පද්ධතිය, එහි සැකසුම් සහ Debian යෙදුම් එම මොහොතට ආපසු යයි. ඔබ පසුව මුරපදය වෙනස් කළේ නම් එයද ආපසු යයි. ඔබේ ගොනු සහ වෙළඳසැලේ යෙදුම් එලෙසම පවතී. මෙයද අහෝසි කළ හැක."
+
+msgid "That didn't work. Try again."
+msgstr "එය සාර්ථක වූයේ නැත. නැවත උත්සාහ කරන්න."
+
+msgid "Today, {time}"
+msgstr "අද, {time}"
+
+msgid "Yesterday, {time}"
+msgstr "ඊයේ, {time}"
+
+msgid "Before {n} system updates"
+msgstr "පද්ධති යාවත්කාලීන {n}කට පෙර"
+
+msgid "Before 1 system update"
+msgstr "පද්ධති යාවත්කාලීන 1කට පෙර"
+
+msgid "Before Ravana OS {version}"
+msgstr "Ravana OS {version} ට පෙර"
+
+msgid "Before going back"
+msgstr "ආපසු යාමට පෙර"
+
+msgid "Before newest PC support"
+msgstr "නවතම පරිගණක සහායට පෙර"
+
+msgid "Before the steady Linux"
+msgstr "ස්ථාවර Linux වෙත යාමට පෙර"
+
+msgid "Saved by you"
+msgstr "ඔබ සුරැකූ"
+
+msgid "Updating"
+msgstr "යාවත්කාලීන කරමින්"
+
+msgid "Saving"
+msgstr "සුරකිමින්"
+
+msgid "Pausing"
+msgstr "විරාම කරමින්"
+
+msgid "Resuming"
+msgstr "නැවත අරඹමින්"
+
+msgid "Preparing"
+msgstr "සූදානම් කරමින්"
+
+msgid "Checking for updates"
+msgstr "යාවත්කාලීන සොයමින්"
+
+msgid "Updating Ravana OS"
+msgstr "Ravana OS යාවත්කාලීන කරමින්"
+
+msgid "Updating system packages"
+msgstr "පද්ධති පැකේජ යාවත්කාලීන කරමින්"
+
+msgid "Updating apps"
+msgstr "යෙදුම් යාවත්කාලීන කරමින්"
+
+msgid "Restart to finish"
+msgstr "අවසන් කිරීමට නැවත අරඹන්න"
+
+msgid "Updates are installed. They take effect after a restart."
+msgstr "යාවත්කාලීන ස්ථාපනය කර ඇත. නැවත ආරම්භ කළ පසු ක්‍රියාත්මක වේ."
+
+msgid "1 update ready"
+msgstr "යාවත්කාලීන 1ක් සූදානම්"
+
+msgid "{n} updates ready"
+msgstr "යාවත්කාලීන {n}ක් සූදානම්"
+
+msgid "1 package to update"
+msgstr "යාවත්කාලීන කිරීමට පැකේජ 1ක්"
+
+msgid "{n} packages to update"
+msgstr "යාවත්කාලීන කිරීමට පැකේජ {n}ක්"
+
+msgid "{names} and {n} more"
+msgstr "{names} සහ තවත් {n}ක්"
+
+msgid "Version {current}"
+msgstr "අනුවාදය {current}"
+
+msgid "Version {new} is ready. You have {current}."
+msgstr "අනුවාදය {new} සූදානම්. ඔබ සතුව ඇත්තේ {current}."
+
+msgid "Paused"
+msgstr "විරාම කර ඇත"
+
+msgid "Paused until you resume"
+msgstr "ඔබ නැවත අරඹන තුරු විරාම කර ඇත"
+
+msgid "Paused until %A %-d %B, %H:%M"
+msgstr "%B %-d %A, %H:%M තෙක් විරාම කර ඇත"
+
+msgid "Stops checks and automatic fixes"
+msgstr "පරීක්ෂා කිරීම් සහ ස්වයංක්‍රීය නිවැරදි කිරීම් නවත්වයි"
+
+msgid "Unknown"
+msgstr "නොදනී"
+
+msgid "That didn't finish"
+msgstr "එය අවසන් වූයේ නැත"
+
+msgid "Check your connection, then try again."
+msgstr "ඔබේ සම්බන්ධතාව පරීක්ෂා කර නැවත උත්සාහ කරන්න."
+
+msgid "Delete"
+msgstr "මකන්න"
+
+msgid "Show fewer"
+msgstr "අඩුවෙන් පෙන්වන්න"
+
+msgid "Show all {n}"
+msgstr "සියලු {n} පෙන්වන්න"
+
+msgid "Takes a second. Useful before you try something out."
+msgstr "තත්පරයක් ගතවේ. යමක් අත්හදා බැලීමට පෙර ප්‍රයෝජනවත්."
+
+msgid "Works after Ravana OS is installed."
+msgstr "Ravana OS ස්ථාපනය කළ පසු ක්‍රියා කරයි."
+
+msgid "This disk was set up before Ravana OS could go back. A new install can."
+msgstr "Ravana OS ට ආපසු යාමට හැකි වීමට පෙර මෙම තැටිය සකසා ඇත. නව ස්ථාපනයකට හැක."
+
+msgid "Still updating"
+msgstr "තවම යාවත්කාලීන කරමින්"
+
+msgid "Packages are being installed. Close this window when that finishes."
+msgstr "පැකේජ ස්ථාපනය වෙමින් පවතී. එය අවසන් වූ පසු මෙම කවුළුව වසන්න."
+
+msgid "Windows apps open with {app}"
+msgstr "Windows යෙදුම් විවෘත වන්නේ {app} සමඟයි"
+
+msgid "It runs many Windows apps, but not all of them. Open only files you trust: a harmful Windows app can still reach your files."
+msgstr "එය බොහෝ Windows යෙදුම් ධාවනය කරයි, නමුත් සියල්ල නොවේ. ඔබ විශ්වාස කරන ගොනු පමණක් විවෘත කරන්න: හානිකර යෙදුමකට ඔබේ ගොනුවලට පිවිසිය හැක."
+
+msgid "Office files open with {app}"
+msgstr "කාර්යාල ගොනු විවෘත වන්නේ {app} සමඟයි"
+
+msgid "It opens and saves Word, Excel and PowerPoint files too."
+msgstr "එය Word, Excel සහ PowerPoint ගොනුද විවෘත කර සුරකියි."
+
+msgid "Torrents open with {app}"
+msgstr "ටොරන්ට් විවෘත වන්නේ {app} සමඟයි"
+
+msgid "No app opens this file yet"
+msgstr "තවම කිසිදු යෙදුමක් මෙම ගොනුව විවෘත නොකරයි"
+
+msgid "Open the Store"
+msgstr "වෙළඳසැල විවෘත කරන්න"
+
+msgid "This app didn't come from the Store, so nobody has checked it. It can read your files and use the internet."
+msgstr "මෙම යෙදුම වෙළඳසැලෙන් පැමිණියේ නැත, එබැවින් කිසිවෙකු එය පරීක්ෂා කර නැත. එයට ඔබේ ගොනු කියවීමට සහ අන්තර්ජාලය භාවිත කිරීමට හැක."
+
+msgid "Open it only if you trust the place you got it from."
+msgstr "ඔබ එය ලබාගත් ස්ථානය විශ්වාස කරන්නේ නම් පමණක් විවෘත කරන්න."
+
+msgid "This app can't be opened from here"
+msgstr "මෙම යෙදුම මෙතැනින් විවෘත කළ නොහැක"
+
+msgid "The folder it is in doesn't allow apps to run. Move it to your Home folder and try again."
+msgstr "එය ඇති ෆෝල්ඩරය යෙදුම් ධාවනයට ඉඩ නොදේ. එය ඔබේ මුල් ෆෝල්ඩරයට ගෙන ගොස් නැවත උත්සාහ කරන්න."
+
+msgid "“{file}” needs {app}, a free app from the Store."
+msgstr "“{file}” සඳහා වෙළඳසැලේ ඇති නොමිලේ යෙදුමක් වන {app} අවශ්‍යයි."
+
+msgid "Get {app}"
+msgstr "{app} ලබාගන්න"
+
+msgid "“{file}” is a file of the type “{type}”. Look for an app in the Store."
+msgstr "“{file}” යනු “{type}” වර්ගයේ ගොනුවකි. වෙළඳසැලේ යෙදුමක් සොයන්න."
+
+msgid "Open “{file}”?"
+msgstr "“{file}” විවෘත කරනවාද?"
+
+msgid "OK"
+msgstr "හරි"
+
+msgid "Typing"
+msgstr "ටයිප් කිරීම"
+
+msgid "Languages"
+msgstr "භාෂා"
+
+msgid "Ctrl+Space goes to the next language, then back to your keyboard."
+msgstr "Ctrl+Space මඟින් ඊළඟ භාෂාවටත්, පසුව ඔබේ යතුරුපුවරුවටත් යයි."
+
+msgid "Not in this session"
+msgstr "මෙම සැසියේ නොවේ"
+
+msgid "Sign out and choose Plasma (Wayland) to use these languages."
+msgstr "මෙම භාෂා භාවිත කිරීමට වරනය වී Plasma (Wayland) තෝරන්න."
+
+msgid "Ready. Press Ctrl+Space in any app."
+msgstr "සූදානම්. ඕනෑම යෙදුමක Ctrl+Space ඔබන්න."
+
+msgid "Choose the languages you write in."
+msgstr "ඔබ ලියන භාෂා තෝරන්න."
+
+msgid "Every other language"
+msgstr "අනෙක් සියලු භාෂා"
+
+msgid "Keyboard layouts"
+msgstr "යතුරුපුවරු පිරිසැලසුම්"
+
+msgid "Russian, Arabic, Greek, Thai and most others only need their own keyboard layout."
+msgstr "රුසියානු, අරාබි, ග්‍රීක, තායි සහ අනෙක් බොහෝ භාෂාවලට අවශ්‍ය වන්නේ ඒවායේ යතුරුපුවරු පිරිසැලසුම පමණි."
+
+msgid "Chinese, Simplified"
+msgstr "චීන, සරල"
+
+msgid "Chinese, Traditional"
+msgstr "චීන, සාම්ප්‍රදායික"
+
+msgid "Japanese"
+msgstr "ජපන්"
+
+msgid "Korean"
+msgstr "කොරියානු"
+
+msgid "Vietnamese"
+msgstr "වියට්නාම"
+
+msgid "Sinhala"
+msgstr "සිංහල"
+
+msgid "Tamil"
+msgstr "දෙමළ"
+
+msgid "Hindi"
+msgstr "හින්දි"
+
+msgid "Bengali"
+msgstr "බෙංගාලි"
+
+msgid "Telugu"
+msgstr "තෙලිඟු"
+
+msgid "Marathi"
+msgstr "මරාති"
+
+msgid "Gujarati"
+msgstr "ගුජරාටි"
+
+msgid "Kannada"
+msgstr "කන්නඩ"
+
+msgid "Malayalam"
+msgstr "මලයාලම්"
+
+msgid "Punjabi"
+msgstr "පන්ජාබි"
+
+msgid "Type Pinyin"
+msgstr "Pinyin ටයිප් කරන්න"
+
+msgid "Type Zhuyin"
+msgstr "Zhuyin ටයිප් කරන්න"
+
+msgid "Type Romaji"
+msgstr "Romaji ටයිප් කරන්න"
+
+msgid "Type Hangul"
+msgstr "Hangul ටයිප් කරන්න"
+
+msgid "Type Telex"
+msgstr "Telex ටයිප් කරන්න"
+
+msgid "Type how it sounds"
+msgstr "ශබ්දය අනුව ටයිප් කරන්න"
+
+msgid "Progress"
+msgstr "ප්‍රගතිය"
+
+msgid "Blades:"
+msgstr "තල:"
+
+msgid "Light the blade of the space I am in"
+msgstr "මා සිටින අවකාශයේ තලය දල්වන්න"
+
+msgid "Off"
+msgstr "අක්‍රියයි"
+
+msgid "On"
+msgstr "සක්‍රීයයි"
+
+msgid "Not in use"
+msgstr "භාවිතයේ නැත"
+
+msgid "By cable"
+msgstr "කේබලයෙන්"
+
+msgid "Connecting"
+msgstr "සම්බන්ධ වෙමින්"
+
+msgid "%1 h %2 min"
+msgstr "පැය %1 විනාඩි %2"
+
+msgid "%1 min"
+msgstr "විනාඩි %1"
+
+msgid "Full"
+msgstr "පිරී ඇත"
+
+msgid "%1%, charging"
+msgstr "%1%, ආරෝපණය වෙමින්"
+
+msgid "%1%, %2 left"
+msgstr "%1%, ඉතිරි %2"
+
+msgid "Battery %1%"
+msgstr "බැටරිය %1%"
+
+msgid "Network, sound, battery and notifications"
+msgstr "ජාලය, ශබ්දය, බැටරිය සහ දැනුම්දීම්"
+
+msgid "Back"
+msgstr "ආපසු"
+
+msgid "Networks"
+msgstr "ජාල"
+
+msgid "No networks in reach yet. Still looking."
+msgstr "තවම ජාල නැත. තවමත් සොයමින්."
+
+msgid "Wi-Fi is off. Turn it on to see networks."
+msgstr "Wi-Fi අක්‍රියයි. ජාල බැලීමට සක්‍රීය කරන්න."
+
+msgid "Saved"
+msgstr "සුරකින ලදි"
+
+msgid "Open: anyone can listen in"
+msgstr "විවෘතයි: ඕනෑම කෙනෙකුට සවන් දිය හැක"
+
+msgid "Disconnect"
+msgstr "විසන්ධි කරන්න"
+
+msgid "Password for %1"
+msgstr "%1 සඳහා මුරපදය"
+
+msgid "Password"
+msgstr "මුරපදය"
+
+msgid "Connect"
+msgstr "සම්බන්ධ වන්න"
+
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgid "Bluetooth"
+msgstr "බ්ලූටූත්"
+
+msgid "Not available"
+msgstr "ලබාගත නොහැක"
+
+msgid "%1 devices"
+msgstr "උපාංග %1"
+
+msgid "Blocking visitors"
+msgstr "අමුත්තන් අවහිර කරයි"
+
+msgid "Calls go in front"
+msgstr "ඇමතුම් මුලට"
+
+msgid "Night look"
+msgstr "රාත්‍රී පෙනුම"
+
+msgid "Quiet"
+msgstr "නිහඬ"
+
+msgid "No pop-ups"
+msgstr "උත්පතන නැත"
+
+msgid "Turn sound on"
+msgstr "ශබ්දය සක්‍රීය කරන්න"
+
+msgid "Mute"
+msgstr "නිහඬ කරන්න"
+
+msgid "Volume"
+msgstr "හඬ ප්‍රමාණය"
+
+msgid "Brightness of %1"
+msgstr "%1 හි දීප්තිය"
+
+msgid "Plugged in"
+msgstr "විදුලියට සම්බන්ධයි"
+
+msgid "Settings"
+msgstr "සැකසුම්"
+
+msgid "Lock"
+msgstr "අගුළු දමන්න"
+
+msgid "Turn off or restart"
+msgstr "වසන්න හෝ නැවත අරඹන්න"
+
+msgid "%1: more choices"
+msgstr "%1: තවත් තේරීම්"
+
+msgid "Search"
+msgstr "සොයන්න"
+
+msgid "Find an app, a file or a setting"
+msgstr "යෙදුමක්, ගොනුවක් හෝ සැකසුමක් සොයන්න"
+
+msgid "Search apps, files and settings"
+msgstr "යෙදුම්, ගොනු සහ සැකසුම් සොයන්න"
+
+msgid "Pick up again"
+msgstr "නැවත පටන්ගන්න"
+
+msgid "All apps"
+msgstr "සියලු යෙදුම්"
+
+msgid "Nothing on this computer matches that."
+msgstr "මෙම පරිගණකයේ එයට ගැළපෙන කිසිවක් නැත."
+
+msgid "Search the web"
+msgstr "වෙබයේ සොයන්න"
+
+msgid "Click to see all your spaces, scroll to change space"
+msgstr "ඔබේ සියලු අවකාශ බැලීමට ක්ලික් කරන්න, අවකාශය මාරු කිරීමට අනුචලනය කරන්න"
+
+msgid "Show all spaces"
+msgstr "සියලු අවකාශ පෙන්වන්න"
+
+msgid "Show all ten spaces"
+msgstr "අවකාශ දහයම පෙන්වන්න"
+
+msgid "Your ten spaces"
+msgstr "ඔබේ අවකාශ දහය"
+
+msgid "Give each part of your day its own space. The ones you let rest give memory back, while music, calls and downloads go on."
+msgstr "ඔබේ දවසේ සෑම කොටසකටම වෙනම අවකාශයක් දෙන්න. විවේක ගන්නා අවකාශ මතකය ආපසු දෙන අතර සංගීතය, ඇමතුම් සහ බාගැනීම් දිගටම පවතී."
+
+msgid "Rest the others"
+msgstr "අනෙක්වාට විවේක දෙන්න"
+
+msgid "Let it rest"
+msgstr "විවේක දෙන්න"
+
+msgid "Nothing open here"
+msgstr "මෙහි කිසිවක් විවෘත නැත"
+
+msgid "Open an app and this space becomes yours."
+msgstr "යෙදුමක් විවෘත කරන්න, මෙම අවකාශය ඔබේ වේ."
+
+msgid "Resting"
+msgstr "විවේකයේ"
+
+msgid "Awake"
+msgstr "අවදියෙන්"
+
+msgid "Completed"
+msgstr "අවසන්"
+
+msgid "Connecting to Ravana Servers..."
+msgstr "Ravana සේවාදායක වෙත සම්බන්ධ වෙමින්..."
+
+msgid "Checking package catalog"
+msgstr "පැකේජ නාමාවලිය පරීක්ෂා කරමින්"
+
+msgid "Checking Ravana Servers..."
+msgstr "Ravana සේවාදායක පරීක්ෂා කරමින්..."
+
+msgid "Verifying update integrity..."
+msgstr "යාවත්කාලීනය තහවුරු කරමින්..."
+
+msgid "Checking the checksum and signature"
+msgstr "චෙක්සම් සහ අත්සන පරීක්ෂා කරමින්"
+
+msgid "System packages up to date"
+msgstr "පද්ධති පැකේජ යාවත්කාලීනයි"
+
+msgid "System packages updated"
+msgstr "පද්ධති පැකේජ යාවත්කාලීන කරන ලදි"
+
+msgid "Installing system packages..."
+msgstr "පද්ධති පැකේජ ස්ථාපනය කරමින්..."
+
+msgid "Downloading system updates from Ravana Servers..."
+msgstr "පද්ධති යාවත්කාලීන බාගනිමින්..."
+
+msgid "Updating apps from Ravana Servers..."
+msgstr "යෙදුම් යාවත්කාලීන කරමින්..."
+
+msgid "Apps up to date"
+msgstr "යෙදුම් යාවත්කාලීනයි"
+
+msgid "App updates complete"
+msgstr "යෙදුම් යාවත්කාලීන කිරීම අවසන්"
+
+msgid "Checking what is available..."
+msgstr "ලබාගත හැකි දේ පරීක්ෂා කරමින්..."
+
+msgid "Downloading..."
+msgstr "බාගනිමින්..."
+
+msgid "Installing..."
+msgstr "ස්ථාපනය කරමින්..."
+
+msgid "Cleaning up..."
+msgstr "පිරිසිදු කරමින්..."
+
+msgid "Done"
+msgstr "අවසන්"
+
+msgid "Restart to use it"
+msgstr "භාවිත කිරීමට නැවත අරඹන්න"
+
+msgid "Connection, DNS & Firewall"
+msgstr "සම්බන්ධතාව, DNS සහ ෆයර්වෝලය"
+
+msgid "Measure your connection, prioritise games and calls, and manage DNS and the firewall"
+msgstr "ඔබේ සම්බන්ධතාව මැනීම, ක්‍රීඩා සහ ඇමතුම්වලට ප්‍රමුඛත්වය දීම, DNS සහ ෆයර්වෝලය කළමනාකරණය"
+
+msgid "Languages to type in"
+msgstr "ටයිප් කිරීමේ භාෂා"
+
+msgid "Type Chinese, Japanese, Korean, Vietnamese, Sinhala, Tamil, Hindi and more"
+msgstr "චීන, ජපන්, කොරියානු, වියට්නාම, සිංහල, දෙමළ, හින්දි සහ තවත් භාෂා ටයිප් කරන්න"
+
+msgid "Software & System Updater"
+msgstr "මෘදුකාංග සහ පද්ධති යාවත්කාලීන"
+
+msgid "Check for, install, schedule, or pause updates"
+msgstr "යාවත්කාලීන සෙවීම, ස්ථාපනය, කාලසටහන් කිරීම හෝ විරාම කිරීම"
+
+msgid "9.9.9.9. Blocks known malicious sites."
+msgstr "9.9.9.9. දන්නා හානිකර අඩවි අවහිර කරයි."
+
+msgid "1 system update"
+msgstr "පද්ධති යාවත්කාලීන 1ක්"
+
+msgid "{n} system updates"
+msgstr "පද්ධති යාවත්කාලීන {n}ක්"
+
+msgid "1 app update"
+msgstr "යෙදුම් යාවත්කාලීන 1ක්"
+
+msgid "{n} app updates"
+msgstr "යෙදුම් යාවත්කාලීන {n}ක්"
+
+msgid "Updates are ready"
+msgstr "යාවත්කාලීන සූදානම්"
+
+msgid "{list}. Open Ravana OS Update when it suits you."
+msgstr "{list}. ඔබට පහසු වේලාවක Ravana OS යාවත්කාලීන විවෘත කරන්න."
+
+msgid "Private DNS is paused"
+msgstr "පුද්ගලික DNS විරාම කර ඇත"
+
+msgid "This network blocks it. It comes back by itself when you can use it again."
+msgstr "මෙම ජාලය එය අවහිර කරයි. නැවත භාවිත කළ හැකි වූ විට එය තනිවම පැමිණේ."
+
+msgid "Before a change to apps or system"
+msgstr "යෙදුම් හෝ පද්ධතියේ වෙනසකට පෙර"
+
+msgid "Home"
+msgstr "මුල"
+
+msgid "Web"
+msgstr "වෙබ්"
+
+msgid "Work"
+msgstr "වැඩ"
+
+msgid "Study"
+msgstr "අධ්‍යයනය"
+
+msgid "Code"
+msgstr "කේත"
+
+msgid "Chat"
+msgstr "කතාබහ"
+
+msgid "Music"
+msgstr "සංගීතය"
+
+msgid "Photos"
+msgstr "ඡායාරූප"
+
+msgid "Play"
+msgstr "ක්‍රීඩා"
+
+msgid "Spare"
+msgstr "අමතර"
+
+msgid "That password is not right. Try again."
+msgstr "එම මුරපදය වැරදියි. නැවත උත්සාහ කරන්න."
+
+msgid "Account name"
+msgstr "ගිණුමේ නම"
+
+msgid "Caps Lock is on"
+msgstr "Caps Lock සක්‍රීයයි"
+
+msgid "Signing in"
+msgstr "පිවිසෙමින්"
+
+msgid "Keyboard layout"
+msgstr "යතුරුපුවරු පිරිසැලසුම"
+
+msgid "Desktop"
+msgstr "වැඩතලය"
+
+msgid "Pick an account"
+msgstr "ගිණුමක් තෝරන්න"
+
+msgid "Use another account"
+msgstr "වෙනත් ගිණුමක් භාවිත කරන්න"
+
+msgid "Sleep"
+msgstr "නින්දට"
+
+msgid "Restart"
+msgstr "නැවත අරඹන්න"
+
+msgid "Turn off"
+msgstr "වසා දමන්න"
+
+msgid "Switch user"
+msgstr "පරිශීලකයා මාරු කරන්න"
+
+msgid "Your ten spaces are waiting as you left them."
+msgstr "ඔබේ අවකාශ දහය ඔබ තැබූ ලෙසම රැඳී සිටී."
+
+msgid "Hide password"
+msgstr "මුරපදය සඟවන්න"
+
+msgid "Show password"
+msgstr "මුරපදය පෙන්වන්න"
+
+msgid "Made by"
+msgstr "නිෂ්පාදනය"
+
+msgid "Ten spaces, one crown"
+msgstr "අවකාශ දහයක්, එක් කිරුළක්"
+
+msgid "Give each job its own space. Click the crown in the bar to see all ten."
+msgstr "සෑම කාර්යයකටම වෙනම අවකාශයක් දෙන්න. දහයම බැලීමට තීරුවේ කිරුළ ක්ලික් කරන්න."
+
+msgid "Everything in one search"
+msgstr "සියල්ල එක් සෙවුමකින්"
+
+msgid "Press the magnifier and start typing to find an app or a setting."
+msgstr "විශාලන වීදුරුව ඔබා යෙදුමක් හෝ සැකසුමක් සොයා ගැනීමට ටයිප් කරන්න."
+
+msgid "Day or night"
+msgstr "දිවා හෝ රාත්‍රී"
+
+msgid "Change the whole look at any time from the panel beside the clock."
+msgstr "ඔරලෝසුව අසල පැනලයෙන් ඕනෑම වේලාවක සම්පූර්ණ පෙනුම වෙනස් කරන්න."

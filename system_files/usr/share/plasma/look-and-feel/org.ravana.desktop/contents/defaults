@@ -10,7 +10,7 @@ fixed=JetBrains Mono,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
 activeFont=Inter,10,-1,5,600,0,0,0,0,0,0,0,0,0,0,1
 
 [kdeglobals][Icons]
-Theme=Papirus-Dark
+Theme=Ravana
 
 [kdeglobals][KDE]
 widgetStyle=Breeze
@@ -19,10 +19,10 @@ widgetStyle=Breeze
 cursorTheme=breeze_cursors
 
 [kwinrc][org.kde.kdecoration2]
-library=org.kde.breeze
-theme=Breeze
-ButtonsOnLeft=XIA
-ButtonsOnRight=
+library=org.kde.kwin.aurorae
+theme=kwin4_decoration_qml_ravana
+ButtonsOnLeft=
+ButtonsOnRight=IAX
 
 [plasmarc][Theme]
 name=ravana

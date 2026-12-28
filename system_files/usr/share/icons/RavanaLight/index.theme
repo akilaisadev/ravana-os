@@ -1,0 +1,14 @@
+[Icon Theme]
+Name=Ravana Day
+Comment=Ravana app icons
+Inherits=Papirus-Light,breeze,hicolor
+Example=pcmanfm-qt
+FollowsColorScheme=true
+Directories=apps/scalable
+
+[apps/scalable]
+Size=64
+MinSize=16
+MaxSize=512
+Type=Scalable
+Context=Applications

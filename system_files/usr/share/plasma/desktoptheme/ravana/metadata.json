@@ -1,15 +1,11 @@
 {
     "KPlugin": {
-        "Authors": [{ "Name": "Ravana OS" }],
-        "Category": "",
-        "Description": "Ravana glass: frosted surfaces, continuous-curvature corners, hairline highlights",
-        "EnabledByDefault": true,
+        "Authors": [{ "Name": "NVYLO" }],
+        "Description": "Solid, sharp surfaces that follow the night and day colours",
         "Id": "ravana",
         "License": "GPL-2.0-or-later",
-        "Name": "Ravana Glass",
-        "Version": "1.0",
-        "Website": "https://github.com/akilaisadev/ravana-os"
+        "Name": "Ravana",
+        "Version": "2.0"
     },
-    "X-Plasma-API": "5.0",
     "X-Plasma-API-Minimum-Version": "6.0"
 }

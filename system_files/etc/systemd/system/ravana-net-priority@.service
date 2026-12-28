@@ -1,0 +1,32 @@
+[Unit]
+Description=Ravana OS: %i go first
+After=NetworkManager.service
+# ravana-net starts it for "Calls first" and "Games first"
+
+[Service]
+ExecStart=/usr/local/lib/ravana-os/keep-delay-low %i
+# Even if it was killed, incoming traffic must flow again
+ExecStopPost=/usr/local/lib/ravana-os/keep-delay-low --undo
+# Only the program itself gets the signal, not the commands it is tidying up with
+KillMode=mixed
+Restart=on-failure
+RestartSec=5
+StandardInput=null
+Nice=-5
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+MemoryDenyWriteExecute=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW
+ProtectControlGroups=true
+ProtectKernelLogs=true
+ProtectClock=true
+ProtectHostname=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+LockPersonality=true
+SystemCallArchitectures=native

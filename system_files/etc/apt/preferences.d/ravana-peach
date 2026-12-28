@@ -1,0 +1,8 @@
+# Peach's own update feed may bring Peach and nothing else.
+Package: *
+Pin: release o=Peach Browser
+Pin-Priority: -1
+
+Package: peach-browser
+Pin: release o=Peach Browser
+Pin-Priority: 500

@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3 -I
 """Ravana OS Update Manager backend & CLI.
 
 Handles OS release checks, APT system updates, Flatpak app updates, pause/resume,
@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import fcntl
+import gettext
 import hashlib
 import json
 import os
@@ -18,23 +19,49 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-REPO = os.environ.get("RAVANA_REPO", "akilaisadev/ravana-os")
+REPO = "akilaisadev/ravana-os"
+if os.geteuid() != 0:  # never let the environment redirect a root install
+    REPO = os.environ.get("RAVANA_REPO", REPO)
+RELEASE_URL_PREFIX = f"https://github.com/{REPO}/releases/download/"
+# When this keyring ships with the OS, every OS release must carry a valid
+# detached signature from it (see scripts/setup-release-signing.sh).
+RELEASE_KEYRING = Path("/usr/share/keyrings/ravana-release.gpg")
+VERSION_RE = re.compile(r"\d+(?:\.\d+){1,3}")
+MAX_DEB_BYTES = 512 * 1024 * 1024
 VERSION_FILE = Path("/etc/ravana-version")
 PAUSE_FILE = Path("/etc/ravana-update-paused")
 SCHEDULE_FILE = Path("/etc/ravana-update-schedule")
-LOCK_FILE = Path("/run/lock/ravana-update.lock")
+# /run is root-only; /run/lock is world-writable, so any user could hold the lock
+LOCK_FILE = Path("/run/ravana-update.lock")
 REBOOT_FLAG = Path("/var/run/reboot-required")
 TIMER_DROPIN_DIR = Path("/etc/systemd/system/ravana-os-update.timer.d")
 TIMER_DROPIN = TIMER_DROPIN_DIR / "schedule.conf"
+AUTO_SECURITY_CONF = Path("/etc/apt/apt.conf.d/52ravana-auto-security")
+UNDO = "/usr/local/bin/ravana-undo"
+LOCALE_FILE = Path("/etc/default/locale")
+NEWEST_SOURCE = Path("/etc/apt/sources.list.d/ravana-newest.sources")
 APT_LOCK_ARGS = ["-o", "DPkg::Lock::Timeout=60"]
+# Keep locally edited config files instead of prompting on a terminal nobody sees
+KEEP_CONF_ARGS = ["-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold"]
+
+AUTO_SECURITY_CONTENT = """// Written by ravana-update --auto-security on
+APT::Periodic::Unattended-Upgrade "1";
+#clear Unattended-Upgrade::Origins-Pattern;
+Unattended-Upgrade::Origins-Pattern {
+    "origin=Debian,codename=${distro_codename}-security,label=Debian-Security";
+    "origin=Peach Browser";
+};
+"""
 
 _ACTIVE_PROC: subprocess.Popen | None = None
+_CANCELLABLE = True
 
 SCHEDULE_MAP = {
     "6h": ("Every 6 Hours", "*-*-* 00/6:00:00"),
@@ -100,10 +127,21 @@ def handle_cancel_signal(_signum, _frame) -> None:
     raise KeyboardInterrupt
 
 
+def listen_for_cancel() -> None:
+    """Accept "cancel" on stdin: the GUI runs unprivileged and cannot signal us."""
+
+    def reader() -> None:
+        for raw in sys.stdin.buffer:
+            if raw.strip() == b"cancel" and _CANCELLABLE:
+                os.kill(os.getpid(), signal.SIGTERM)
+                return
+
+    threading.Thread(target=reader, daemon=True).start()
+
+
 @contextlib.contextmanager
 def acquire_update_lock(stream: bool, wait: bool = False):
-    LOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
-    fd = os.open(LOCK_FILE, os.O_CREAT | os.O_RDWR, 0o644)
+    fd = os.open(LOCK_FILE, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
     try:
         flags = fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB)
         try:
@@ -125,6 +163,7 @@ def ensure_dpkg_clean(stream: bool) -> bool:
     env["DEBIAN_FRONTEND"] = "noninteractive"
     res = subprocess.run(
         ["dpkg", "--configure", "-a", "--force-confdef", "--force-confold"],
+        stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
         env=env,
@@ -135,7 +174,7 @@ def ensure_dpkg_clean(stream: bool) -> bool:
     chk = subprocess.run(["apt-get", *APT_LOCK_ARGS, "check", "-qq"], capture_output=True, text=True, env=env)
     if chk.returncode != 0:
         emit_event(stream, "log", text="Repairing interrupted package dependencies...")
-        fix = subprocess.run(["apt-get", *APT_LOCK_ARGS, "install", "-f", "-y"], capture_output=True, text=True, env=env)
+        fix = subprocess.run(["apt-get", *APT_LOCK_ARGS, *KEEP_CONF_ARGS, "install", "-f", "-y"], stdin=subprocess.DEVNULL, capture_output=True, text=True, env=env)
         if fix.returncode != 0:
             emit_event(stream, "log", text=sanitize(fix.stderr or fix.stdout or "Dependency repair failed."))
             return False
@@ -157,6 +196,9 @@ def read_schedule() -> str:
 
 
 def emit_event(stream: bool, kind: str, **payload) -> None:
+    global _CANCELLABLE
+    if kind == "progress":
+        _CANCELLABLE = bool(payload.get("cancellable", False))
     if stream:
         print(json.dumps({"event": kind, **payload}), flush=True)
     elif kind == "progress":
@@ -180,51 +222,111 @@ def dpkg_compare_gt(new_ver: str, old_ver: str) -> bool:
     return res.returncode == 0
 
 
+class HttpsOnlyRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not newurl.lower().startswith("https://"):
+            raise urllib.error.URLError("refusing a redirect to an insecure address")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def open_https(url: str, timeout: int, headers: dict | None = None):
+    if not url.startswith("https://"):
+        raise urllib.error.URLError("refusing an insecure address")
+    req = urllib.request.Request(url, headers={"User-Agent": "Ravana-OS-Updater/1.0", **(headers or {})})
+    return urllib.request.build_opener(HttpsOnlyRedirects).open(req, timeout=timeout)
+
+
+def verify_release_package(deb: Path, sig: Path | None, tag: str) -> str:
+    """Return "" if the downloaded package may be installed, else the reason."""
+    if RELEASE_KEYRING.exists():
+        if sig is None:
+            return "This release is not signed, so it was not installed."
+        res = subprocess.run(
+            ["gpgv", "--keyring", str(RELEASE_KEYRING), str(sig), str(deb)],
+            stdin=subprocess.DEVNULL, capture_output=True, text=True,
+        )
+        if res.returncode != 0:
+            return "The release signature is not valid, so it was not installed."
+    # The signature covers the package, not the release tag: reject an older or
+    # different package published under a newer tag.
+    res = subprocess.run(["dpkg-deb", "-f", str(deb), "Package", "Version"], capture_output=True, text=True)
+    fields = dict(ln.split(": ", 1) for ln in res.stdout.splitlines() if ": " in ln)
+    if res.returncode != 0 or fields != {"Package": "ravana-os-system", "Version": tag}:
+        return "The downloaded package does not match this release."
+    return ""
+
+
 def fetch_release_info() -> dict:
     """Query Ravana OS stable release metadata quietly without leaking URLs."""
+    unreachable = {"reachable": False, "latest_version": "", "deb_url": "", "sha_url": "", "sig_url": "", "notes": ""}
     url = f"https://api.github.com/repos/{REPO}/releases/latest"
-    req = urllib.request.Request(
-        url,
-        headers={
-            "Accept": "application/vnd.github+json",
-            "User-Agent": "Ravana-OS-Updater/1.0",
-        },
-    )
     data = None
     for attempt in range(2):
         try:
-            with urllib.request.urlopen(req, timeout=10) as resp:
-                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+            with open_https(url, 10, {"Accept": "application/vnd.github+json"}) as resp:
+                data = json.loads(resp.read(4 * 1024 * 1024).decode("utf-8", errors="replace"))
             break
         except urllib.error.HTTPError as exc:
             if exc.code == 404 or attempt == 1:
-                return {"reachable": False, "latest_version": "", "deb_url": "", "sha_url": "", "notes": ""}
+                return unreachable
             time.sleep(0.6)
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError):
             if attempt == 1:
-                return {"reachable": False, "latest_version": "", "deb_url": "", "sha_url": "", "notes": ""}
+                return unreachable
             time.sleep(0.6)
     if not isinstance(data, dict):
-        return {"reachable": False, "latest_version": "", "deb_url": "", "sha_url": "", "notes": ""}
+        return unreachable
 
-    tag = str(data.get("tag_name", "")).lstrip("v").strip()
-    assets = data.get("assets", []) or []
-    deb_url = next((a.get("browser_download_url", "") for a in assets if str(a.get("name", "")).endswith(".deb")), "")
-    sha_url = next((a.get("browser_download_url", "") for a in assets if str(a.get("name", "")).endswith(".deb.sha256")), "")
+    tag = str(data.get("tag_name", "")).removeprefix("v").strip()
+    if not VERSION_RE.fullmatch(tag):
+        return unreachable
+    # Only accept this repository's own assets, under the exact expected names
+    deb_name = f"ravana-os-system_{tag}_all.deb"
+    urls = {}
+    for asset in data.get("assets", []) or []:
+        asset_url = str(asset.get("browser_download_url", ""))
+        if asset_url.startswith(RELEASE_URL_PREFIX):
+            urls[str(asset.get("name", ""))] = asset_url
     body = sanitize(str(data.get("body", "") or ""))
     lines = [ln.strip() for ln in body.splitlines() if ln.strip()][:5]
     return {
         "reachable": True,
         "latest_version": tag,
-        "deb_url": deb_url,
-        "sha_url": sha_url,
+        "deb_url": urls.get(deb_name, ""),
+        "sha_url": urls.get(f"{deb_name}.sha256", ""),
+        "sig_url": urls.get(f"{deb_name}.sig", ""),
         "notes": "\n".join(lines),
     }
 
 
+def language_packages() -> list[str]:
+    """The office apps' words and spelling for the language of this PC, when they are not there yet."""
+    try:
+        text = LOCALE_FILE.read_text(encoding="utf-8")
+    except OSError:
+        return []
+    m = re.search(r"^LANG=[\"']?([a-z]{2,3})_([A-Z]{2})", text, re.M)
+    if not m or not package_version("libreoffice-core"):
+        return []
+    lang, country = m[1], m[2].lower()
+    if lang == "zh":
+        country = "tw" if country in ("tw", "hk", "mo") else "cn"
+    wanted = [[f"hunspell-{lang}-{country}", f"hunspell-{lang}-{lang}", f"hunspell-{lang}"]]
+    if (lang, country) != ("en", "us"):
+        wanted.append([f"libreoffice-l10n-{lang}-{country}", f"libreoffice-l10n-{lang}"])
+    found = []
+    for names in wanted:
+        known = subprocess.run(["apt-cache", "policy", *names], capture_output=True, text=True).stdout
+        offered = {m[1]: m[2] for m in re.finditer(r"^(\S+):\n  Installed: .*\n  Candidate: (\S+)", known, re.M)}
+        name = next((n for n in names if offered.get(n, "(none)") != "(none)"), "")
+        if name and not package_version(name):
+            found.append(name)
+    return found
+
+
 def list_apt_upgrades() -> list[dict]:
     res = subprocess.run(
-        ["apt-get", "-s", "-q", "upgrade", "--with-new-pkgs"],
+        ["apt-get", "-s", "-q", "upgrade", "--with-new-pkgs", *language_packages()],
         capture_output=True,
         text=True,
     )
@@ -245,7 +347,9 @@ def list_apt_upgrades() -> list[dict]:
 
 
 def list_flatpak_updates() -> list[dict]:
-    if not shutil.which("flatpak"):
+    # Asking the store takes half a gigabyte of memory for a moment, so only when there is an app to ask about
+    homes = [Path("/var/lib/flatpak/app"), Path.home() / ".local/share/flatpak/app"]
+    if not shutil.which("flatpak") or not any(h.is_dir() and any(h.iterdir()) for h in homes):
         return []
     res = subprocess.run(
         ["flatpak", "remote-ls", "--updates", "--columns=application,name,version"],
@@ -266,6 +370,13 @@ def list_flatpak_updates() -> list[dict]:
             }
         )
     return apps
+
+
+def package_version(name: str) -> str:
+    """The installed version, or nothing."""
+    res = subprocess.run(["dpkg-query", "-W", "-f=${db:Status-Status} ${Version}", name], capture_output=True, text=True)
+    state, _, version = res.stdout.partition(" ")
+    return version if res.returncode == 0 and state == "installed" else ""
 
 
 def build_status_snapshot() -> dict:
@@ -293,11 +404,22 @@ def build_status_snapshot() -> dict:
         "reboot_required": REBOOT_FLAG.exists(),
         "schedule": schedule,
         "schedule_label": SCHEDULE_MAP[schedule][0],
+        "auto_security": AUTO_SECURITY_CONF.exists(),
+        "newest_hardware": "~bpo" in package_version("linux-image-amd64"),
+        "newest_possible": not package_version("nvidia-driver"),
+        "live_session": Path("/run/live/medium").exists(),
         "apt_count": len(apt_pkgs),
         "apt_packages": apt_pkgs,
         "flatpak_count": len(fp_apps),
         "flatpak_apps": fp_apps,
     }
+
+
+def save_for_undo(reason: str) -> None:
+    """Keep the system as it is, so it can go back. An update never fails because of it."""
+    with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+        subprocess.run([UNDO, "save", "--auto", reason],
+                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
 
 
 def run_apt_with_progress(
@@ -309,7 +431,8 @@ def run_apt_with_progress(
     pct_end: int = 100,
 ) -> tuple[bool, str]:
     """Run apt-get using APT::Status-Fd so zero mirror URLs are ever leaked."""
-    global _ACTIVE_PROC
+    global _ACTIVE_PROC, _CANCELLABLE
+    _CANCELLABLE = False  # interrupting dpkg would leave packages half-configured
     r_fd, w_fd = os.pipe()
     os.set_inheritable(w_fd, True)
     env = os.environ.copy()
@@ -319,6 +442,7 @@ def run_apt_with_progress(
     proc = subprocess.Popen(
         full_cmd,
         pass_fds=(w_fd,),
+        stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
@@ -399,10 +523,10 @@ def apply_os_update(stream: bool, pct_start: int = 0, pct_end: int = 100) -> boo
 
     with tempfile.TemporaryDirectory() as tmp:
         deb_path = Path(tmp) / f"ravana-os-system_{tag}_all.deb"
-        req = urllib.request.Request(deb_url, headers={"User-Agent": "Ravana-OS-Updater/1.0"})
+        sig_path = Path(tmp) / f"{deb_path.name}.sig"
         hasher = hashlib.sha256()
         try:
-            with urllib.request.urlopen(req, timeout=30) as resp:
+            with open_https(deb_url, 30) as resp:
                 total = int(resp.headers.get("Content-Length", "0") or "0")
                 downloaded = 0
                 with open(deb_path, "wb") as f:
@@ -413,6 +537,8 @@ def apply_os_update(stream: bool, pct_start: int = 0, pct_end: int = 100) -> boo
                         f.write(chunk)
                         hasher.update(chunk)
                         downloaded += len(chunk)
+                        if downloaded > MAX_DEB_BYTES:
+                            raise ValueError("the file is larger than any valid release")
                         if total > 0:
                             frac = min(1.0, downloaded / total)
                             pct = pct_start + int(round(frac * (dl_end - pct_start)))
@@ -432,11 +558,10 @@ def apply_os_update(stream: bool, pct_start: int = 0, pct_end: int = 100) -> boo
             emit_event(stream, "log", text=f"Download interrupted from Ravana Servers: {sanitize(str(exc))}")
             return False
 
-        emit_event(stream, "progress", percent=dl_end, stage="Verifying update integrity...", detail="Checking SHA256 signature", cancellable=False)
+        emit_event(stream, "progress", percent=dl_end, stage="Verifying update integrity...", detail="Checking the checksum and signature", cancellable=False)
         try:
-            sha_req = urllib.request.Request(sha_url, headers={"User-Agent": "Ravana-OS-Updater/1.0"})
-            with urllib.request.urlopen(sha_req, timeout=15) as sresp:
-                tokens = sresp.read().decode("utf-8", errors="replace").strip().split()
+            with open_https(sha_url, 15) as sresp:
+                tokens = sresp.read(4096).decode("utf-8", errors="replace").strip().split()
                 expected = tokens[0].lower() if tokens else ""
             if not re.fullmatch(r"[0-9a-f]{64}", expected):
                 emit_event(stream, "log", text="Invalid SHA256 checksum format received from Ravana Servers.")
@@ -445,19 +570,24 @@ def apply_os_update(stream: bool, pct_start: int = 0, pct_end: int = 100) -> boo
             if actual != expected:
                 emit_event(stream, "log", text="Checksum mismatch on downloaded OS package.")
                 return False
+            if rel["sig_url"]:
+                with open_https(rel["sig_url"], 15) as gresp:
+                    sig_path.write_bytes(gresp.read(65536))
         except Exception as exc:
-            emit_event(stream, "log", text=f"Checksum verification failed: {sanitize(str(exc))}")
+            emit_event(stream, "log", text=f"Update verification failed: {sanitize(str(exc))}")
+            return False
+        problem = verify_release_package(deb_path, sig_path if rel["sig_url"] else None, tag)
+        if problem:
+            emit_event(stream, "log", text=problem)
             return False
 
+        save_for_undo(f"Before Ravana OS {tag}")
         ok, err = run_apt_with_progress(
             [
                 "apt-get",
                 "install",
                 "-y",
-                "-o",
-                "Dpkg::Options::=--force-confdef",
-                "-o",
-                "Dpkg::Options::=--force-confold",
+                *KEEP_CONF_ARGS,
                 "-o",
                 "Dpkg::Options::=--force-overwrite",
                 str(deb_path),
@@ -490,8 +620,9 @@ def apply_apt_updates(stream: bool, pct_start: int = 0, pct_end: int = 100) -> b
         return True
 
     emit_event(stream, "log", text=f"Updating {len(pkgs)} system package(s) from Ravana Servers...")
+    save_for_undo(f"Before {count_text(len(pkgs), 'system update')}")
     ok, err = run_apt_with_progress(
-        ["apt-get", "upgrade", "--with-new-pkgs", "-y"],
+        ["apt-get", *KEEP_CONF_ARGS, "upgrade", "--with-new-pkgs", "-y", *language_packages()],
         stream=stream,
         stage_dl="Downloading system updates from Ravana Servers...",
         stage_inst="Installing system packages...",
@@ -503,7 +634,7 @@ def apply_apt_updates(stream: bool, pct_start: int = 0, pct_end: int = 100) -> b
         return False
 
     emit_event(stream, "progress", percent=pct_end - 2, stage="Cleaning unused dependencies...", detail="", cancellable=False)
-    subprocess.run(["apt-get", *APT_LOCK_ARGS, "autoremove", "-y"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run(["apt-get", *APT_LOCK_ARGS, "autoremove", "-y"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     emit_event(stream, "progress", percent=pct_end, stage="System packages updated", detail=f"{len(pkgs)} package(s) updated", cancellable=False)
     return True
 
@@ -522,6 +653,7 @@ def apply_flatpak_updates(stream: bool, pct_start: int = 0, pct_end: int = 100) 
     emit_event(stream, "log", text=f"Updating {len(apps)} app(s) from Ravana Servers...")
     proc = subprocess.Popen(
         ["flatpak", "update", "-y", "--noninteractive"],
+        stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
@@ -552,6 +684,86 @@ def apply_flatpak_updates(stream: bool, pct_start: int = 0, pct_end: int = 100) 
     subprocess.run(["flatpak", "uninstall", "--unused", "-y", "--noninteractive"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     emit_event(stream, "progress", percent=pct_end, stage="Apps updated from Ravana Servers", detail="", cancellable=False)
     return True
+
+
+def available_versions(name: str) -> list[str]:
+    """Every version on offer, newest first."""
+    res = subprocess.run(["apt-cache", "madison", name], capture_output=True, text=True)
+    rows = ([part.strip() for part in line.split("|")] for line in res.stdout.splitlines())
+    # it also lists source code, under other names and versions
+    return [r[1] for r in rows if len(r) == 3 and r[2].endswith(" Packages")]
+
+
+def hardware_packages() -> list[str]:
+    """What is installed of the graphics drivers and of the files that chips load when they start."""
+    res = subprocess.run(
+        ["dpkg-query", "-W", "-f=${db:Status-Status} ${source:Package} ${Package}:${Architecture}\n"],
+        capture_output=True, text=True)
+    rows = (line.split() for line in res.stdout.splitlines())
+    return [r[2] for r in rows if len(r) == 3 and r[0] == "installed" and r[1] in ("mesa", "firmware-nonfree")]
+
+
+def add_newest_source() -> None:
+    """Debian's own list of newer versions built for this release. Nothing comes from it unless asked for."""
+    release = f"{debian_codename()}-backports"
+    listed = subprocess.run(["apt-get", "indextargets", "--format", "$(RELEASE)", "Created-By: Packages"], capture_output=True, text=True)
+    if release not in listed.stdout.split():
+        NEWEST_SOURCE.write_text(
+            "Types: deb\nURIs: https://deb.debian.org/debian\n"
+            f"Suites: {release}\nComponents: main contrib non-free non-free-firmware\n"
+            "Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg\n", encoding="utf-8")
+
+
+def set_newest_hardware(enabled: bool, stream: bool) -> bool:
+    """Swap between Debian's steady Linux and graphics, and the newer ones it also builds for this release."""
+    if package_version("nvidia-driver"):
+        emit_event(stream, "log", text="The NVIDIA driver on this PC only works with the steady Linux.")
+        return False
+    if not ensure_dpkg_clean(stream):
+        return False
+    emit_event(stream, "progress", percent=3, stage="Checking what is available...", detail="", cancellable=False)
+    if enabled:
+        add_newest_source()
+    subprocess.run(["apt-get", *APT_LOCK_ARGS, "update", "-qq"], stdin=subprocess.DEVNULL, capture_output=True)
+    wanted = []
+    for name in ["linux-image-amd64", *hardware_packages()]:
+        version = next((v for v in available_versions(name) if ("~bpo" in v) == enabled), "")
+        if version:
+            wanted.append(f"{name}={version}")
+        elif name == "linux-image-amd64":
+            emit_event(stream, "log", text="The other version can't be reached. Check your connection, then try again.")
+            return False
+    save_for_undo("Before newest PC support" if enabled else "Before the steady Linux")
+    ok, err = run_apt_with_progress(
+        ["apt-get", *KEEP_CONF_ARGS, "install", "-y", "--no-install-recommends", "--allow-downgrades",
+         *(["-t", f"{debian_codename()}-backports"] if enabled else []), *wanted],
+        stream=stream, stage_dl="Downloading...", stage_inst="Installing...", pct_start=5, pct_end=90)
+    if not ok:
+        emit_event(stream, "log", text=f"That didn't install: {err}")
+        return False
+    if not enabled:
+        # The start menu picks the newest Linux on the disk, so the newer one has to go, also while it runs
+        res = subprocess.run(["dpkg-query", "-W", "-f=${db:Status-Status} ${Package} ${Version}\n", "linux-*"], capture_output=True, text=True)
+        rows = (line.split() for line in res.stdout.splitlines())
+        old = [r[1] for r in rows if len(r) == 3 and r[0] == "installed" and "~bpo" in r[2]
+               and re.fullmatch(r"linux-(image|modules|binary|base)-(\d\S*|amd64)", r[1]) and r[1] != "linux-image-amd64"]
+        if old:
+            subprocess.run(["debconf-set-selections"], text=True, input="linux-base linux-base/removing-running-kernel boolean false\n",
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            ok, err = run_apt_with_progress(["apt-get", "purge", "-y", *old], stream=stream, stage_dl="Cleaning up...",
+                                            stage_inst="Cleaning up...", pct_start=90, pct_end=99)
+            if not ok:
+                emit_event(stream, "log", text=f"The newer Linux couldn't be removed: {err}")
+                return False
+    with contextlib.suppress(OSError):
+        REBOOT_FLAG.touch()
+    emit_event(stream, "progress", percent=100, stage="Done", detail="Restart to use it", cancellable=False)
+    return True
+
+
+def debian_codename() -> str:
+    m = re.search(r"^VERSION_CODENAME=(\w+)", Path("/etc/os-release").read_text(encoding="utf-8"), re.M)
+    return m.group(1) if m else "trixie"
 
 
 def set_pause(hours: int | None) -> None:
@@ -589,35 +801,58 @@ def set_schedule(mode: str) -> None:
             subprocess.run(["systemctl", "enable", "--now", "ravana-os-update.timer", "apt-daily.timer"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def set_auto_security(enabled: bool) -> None:
+    """Toggle unattended installation of Debian security fixes (nothing else)."""
+    if enabled:
+        AUTO_SECURITY_CONF.write_text(AUTO_SECURITY_CONTENT, encoding="utf-8")
+    else:
+        AUTO_SECURITY_CONF.unlink(missing_ok=True)
+    units = ["apt-daily-upgrade.timer"]
+    if enabled and not read_pause_state()["paused"]:
+        units.append("apt-daily.timer")  # refreshes the catalog it installs from
+    subprocess.run(
+        ["systemctl", "enable" if enabled else "disable", "--now", *units],
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    # Keeps the PC from switching off halfway through an update. It took 20 MB all day; now
+    # apt-daily-upgrade.service starts it for as long as an update runs.
+    subprocess.run(
+        ["systemctl", "disable", "--now", "unattended-upgrades.service"],
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+
+
+def count_text(n: int, thing: str, words=str) -> str:
+    return words(f"1 {thing}") if n == 1 else words("{n} " + thing + "s").format(n=n)
+
+
+def in_pc_language(text: str) -> str:
+    """For messages: the words in the language this PC was set up in."""
+    try:
+        found = re.search(r"^LANG=[\"']?(\w+)", LOCALE_FILE.read_text(encoding="utf-8"), re.M)
+        return gettext.translation("ravana-os", "/usr/share/locale", [found[1]] if found else ["C"]).gettext(text)
+    except OSError:
+        return text
+
+
 def notify_desktop(title: str, body: str) -> None:
     if not shutil.which("notify-send"):
         return
     res = subprocess.run(["loginctl", "list-users", "--no-legend"], capture_output=True, text=True)
     for line in res.stdout.splitlines():
         parts = line.split()
-        if len(parts) < 2:
+        if len(parts) < 2 or not parts[0].isdigit() or int(parts[0]) < 1000:
             continue
         uid, user = parts[0], parts[1]
         bus = Path(f"/run/user/{uid}/bus")
-        if bus.exists():
+        if not bus.exists():
+            continue
+        # Someone signed in without a desktop has nothing that answers, and the reminder would wait forever
+        with contextlib.suppress(OSError, subprocess.TimeoutExpired):
             subprocess.run(
-                [
-                    "runuser",
-                    "-u",
-                    user,
-                    "--",
-                    "env",
-                    f"DBUS_SESSION_BUS_ADDRESS=unix:path={bus}",
-                    "notify-send",
-                    "-a",
-                    "Ravana OS",
-                    "-i",
-                    "ravana-logo",
-                    title,
-                    body,
-                ],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
+                ["runuser", "-u", user, "--", "env", f"DBUS_SESSION_BUS_ADDRESS=unix:path={bus}",
+                 "notify-send", "-a", "Ravana OS", "-i", "ravana-logo", title, body],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15,
             )
 
 
@@ -629,8 +864,11 @@ def ensure_root(args_list: list[str]) -> None:
 
 
 def main() -> int:
-    # Default: launch GUI when called with no args inside a graphical session
-    if len(sys.argv) == 1 and (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")) and Path("/usr/local/bin/ravana-update-gui").exists():
+    # sudo/pkexec keep the caller's umask; never create group/world-writable files in /etc
+    os.umask(0o022)
+    # Default: launch GUI when called with no args inside a graphical session.
+    # As root, use the terminal flow: a GUI toolkit must not run with root rights.
+    if len(sys.argv) == 1 and os.geteuid() != 0 and (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")) and Path("/usr/local/bin/ravana-update-gui").exists():
         os.execvp("/usr/local/bin/ravana-update-gui", ["/usr/local/bin/ravana-update-gui"])
 
     parser = argparse.ArgumentParser(description="Ravana OS Update Manager")
@@ -644,6 +882,9 @@ def main() -> int:
     parser.add_argument("--pause-hours", type=int, default=0, help="Pause automatic update checks for N hours")
     parser.add_argument("--resume", action="store_true", help="Resume automatic update checks")
     parser.add_argument("--schedule", choices=list(SCHEDULE_MAP.keys()), help="Set update check schedule")
+    parser.add_argument("--auto-security", choices=("on", "off"), help="Install Debian security fixes automatically")
+    parser.add_argument("--newest-hardware", choices=("on", "off"), help="Use newer Linux and graphics, for PCs too new for the steady ones")
+    parser.add_argument("--auto-install-allowed", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--apply-os", action="store_true", help="Install available Ravana OS release")
     parser.add_argument("--apply-apt", action="store_true", help="Upgrade system APT packages")
     parser.add_argument("--apply-apps", action="store_true", help="Upgrade Flatpak applications")
@@ -653,7 +894,14 @@ def main() -> int:
     args = parser.parse_args()
 
     if args.gui:
+        if os.geteuid() == 0:
+            parser.error("run the Update Center as your normal user, not as root")
         os.execvp("/usr/local/bin/ravana-update-gui", ["/usr/local/bin/ravana-update-gui"])
+    # The answers of other programs are read below, so they must not be translated
+    os.environ["LC_ALL"] = "C.UTF-8"
+
+    if args.auto_install_allowed:  # ExecCondition for apt-daily-upgrade.service
+        return 1 if read_pause_state()["paused"] or Path("/run/live/medium").exists() else 0
 
     if args.check_json:
         print(json.dumps(build_status_snapshot()), flush=True)
@@ -674,6 +922,8 @@ def main() -> int:
 
     signal.signal(signal.SIGTERM, handle_cancel_signal)
     signal.signal(signal.SIGINT, handle_cancel_signal)
+    if args.stream and os.geteuid() == 0:
+        listen_for_cancel()
 
     if args.notify:
         pause = read_pause_state()
@@ -687,15 +937,15 @@ def main() -> int:
         snap = build_status_snapshot()
         parts = []
         if snap["has_os_update"]:
-            parts.append(f"Ravana OS v{snap['latest_version']}")
+            parts.append(f"Ravana OS {snap['latest_version']}")
         if snap["apt_count"] > 0:
-            parts.append(f"{snap['apt_count']} system package(s)")
+            parts.append(count_text(snap["apt_count"], "system update", in_pc_language))
         if snap["flatpak_count"] > 0:
-            parts.append(f"{snap['flatpak_count']} app(s)")
+            parts.append(count_text(snap["flatpak_count"], "app update", in_pc_language))
         if parts:
             notify_desktop(
-                "Ravana Servers: Updates Available",
-                "Ready to update: " + ", ".join(parts) + ". Open Ravana OS Update Center to install, schedule, or pause.",
+                in_pc_language("Updates are ready"),
+                in_pc_language("{list}. Open Ravana OS Update when it suits you.").format(list=", ".join(parts)),
             )
         return 0
 
@@ -731,6 +981,24 @@ def main() -> int:
             else:
                 print(f"Update schedule set to: {SCHEDULE_MAP[args.schedule][0]}")
             return 0
+
+        if args.auto_security:
+            ensure_root(sys.argv[1:])
+            with acquire_update_lock(args.stream, wait=True):
+                set_auto_security(args.auto_security == "on")
+            if args.stream:
+                emit_event(True, "done", ok=True, snapshot=build_status_snapshot())
+            else:
+                print(f"Automatic security fixes: {args.auto_security}")
+            return 0
+
+        if args.newest_hardware:
+            ensure_root(sys.argv[1:])
+            with acquire_update_lock(args.stream):
+                ok = set_newest_hardware(args.newest_hardware == "on", args.stream)
+            emit_event(args.stream, "done", ok=ok, snapshot=build_status_snapshot(),
+                       message="Restart to use it." if ok else "Nothing changed. See the activity.")
+            return 0 if ok else 1
 
         if args.refresh_json:
             ensure_root(sys.argv[1:])

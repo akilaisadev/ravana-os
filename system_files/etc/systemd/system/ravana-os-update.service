@@ -7,3 +7,26 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 ExecStart=/usr/local/bin/ravana-update --notify
+StandardInput=null
+TimeoutStartSec=15min
+# In the background: apps go first, and it gives memory back while it works
+Nice=10
+IOSchedulingClass=idle
+CPUWeight=20
+MemoryHigh=250M
+# It only looks for updates and says so; installing never happens from here
+ProtectSystem=true
+ProtectHome=read-only
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+ProtectControlGroups=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectClock=true
+ProtectHostname=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+SystemCallArchitectures=native

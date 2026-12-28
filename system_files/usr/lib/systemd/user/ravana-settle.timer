@@ -1,0 +1,9 @@
+[Unit]
+Description=Pack away what the desktop only needed to start
+PartOf=graphical-session.target
+# with more memory than this there is nothing to gain
+ConditionMemory=<=12G
+
+[Timer]
+OnActiveSec=75
+AccuracySec=5

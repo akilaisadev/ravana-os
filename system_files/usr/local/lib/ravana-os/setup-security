@@ -1,0 +1,9 @@
+#!/bin/sh
+# Three programs run with full rights for any user, though the desktop never needs it: drives are
+# mounted by a system service, and the others serve old network sign-ins. dpkg remembers the choice,
+# so package updates keep it. Safe to run again. Undo: dpkg-statoverride --remove FILE, then reinstall.
+set -eu
+for file in /usr/bin/ntfs-3g /usr/lib/openssh/ssh-keysign /usr/bin/chfn; do
+    [ -f "$file" ] || continue
+    dpkg-statoverride --list "$file" >/dev/null 2>&1 || dpkg-statoverride --update --add root root 0755 "$file"
+done

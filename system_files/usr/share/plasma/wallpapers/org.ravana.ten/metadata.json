@@ -1,0 +1,12 @@
+{
+    "KPackageStructure": "Plasma/Wallpaper",
+    "KPlugin": {
+        "Authors": [{ "Name": "NVYLO" }],
+        "Description": "Ten blades, one per space. The blade of the space you are in is lit.",
+        "Icon": "ravana-logo",
+        "Id": "org.ravana.ten",
+        "License": "GPL-2.0-or-later",
+        "Name": "Ravana Ten"
+    },
+    "X-KDE-ParentApp": "org.kde.plasmashell"
+}

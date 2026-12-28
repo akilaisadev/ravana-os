@@ -1,0 +1,13 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "NVYLO" }],
+        "Category": "Windows and Tasks",
+        "Description": "Ten bars, one per space. Click to see all of them.",
+        "Icon": "ravana-logo",
+        "Id": "org.ravana.crown",
+        "License": "GPL-2.0-or-later",
+        "Name": "Ravana Crown"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

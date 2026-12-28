@@ -1,0 +1,50 @@
+#!/bin/sh
+# Plain names and Ravana icons for a few apps. Writes copies to /usr/local, so
+# package updates never undo them and the original files stay untouched.
+set -eu
+from=/usr/share/applications
+to=/usr/local/share/applications
+mkdir -p "$to"
+
+app() { # file, name, icon ("-" keeps what the app has), options to add to its command,
+      # more words that Search should find it by
+    [ -f "$from/$1" ] || { rm -f "$to/$1"; return 0; }
+    # translated names (Name[xx]=) are kept as they are; only the main one changes
+    awk -v name="$2" -v icon="$3" -v extra="${4:-}" -v words="${5:-}" '
+        /^\[/ { main = ($0 == "[Desktop Entry]") }
+        main && /^Name=/ && name != "-" { print "Name=" name; next }
+        main && /^Exec=/ && extra != "" { sub(/^Exec=[^ ]+/, "& " extra) }
+        main && /^Keywords=/ && words != "" { sub(/;?$/, ";" words) }
+        main && /^Icon=/ && icon != "-" { print "Icon=" icon; next }
+        { print }' "$from/$1" > "$to/$1.new"
+    chmod 0644 "$to/$1.new"
+    mv "$to/$1.new" "$to/$1"
+}
+
+hide() { # apps that repeat another one in the menu; they still work when something calls them
+    [ -f "$from/$1" ] || { rm -f "$to/$1"; return 0; }
+    sed '/^NoDisplay=/d; 0,/^\[Desktop Entry\]/s//[Desktop Entry]\nNoDisplay=true/' "$from/$1" > "$to/$1.new"
+    chmod 0644 "$to/$1.new"
+    mv "$to/$1.new" "$to/$1"
+}
+
+app systemsettings.desktop "Settings" systemsettings
+app pcmanfm-qt.desktop "Files" -
+app org.kde.konsole.desktop "Terminal" -
+app org.kde.kate.desktop "Editor" -
+app org.kde.gwenview.desktop "Photos" -
+app org.kde.haruna.desktop "Player" -
+app org.kde.kcalc.desktop "Calculator" -
+app org.kde.ark.desktop "Archives" -
+app org.kde.spectacle.desktop "Screen Capture" - "" "record;recording;recorder;video;screencast;"
+
+# The Store shows real apps only. KDE's add-on site is left out: anyone can upload there,
+# and an add-on can run commands as the person who installs it.
+only="--backends packagekit-backend,flatpak-backend,fwupd-backend"
+app org.kde.discover.desktop "Store" - "$only"
+app org.kde.discover-flatpak.desktop "Store" - "$only"
+app org.kde.discover.urlhandler.desktop "Store" - "$only"
+app org.kde.discover.apt.urlhandler.desktop "Store" - "$only"
+
+hide org.kde.dolphin.desktop          # Files does the same
+hide pcmanfm-qt-desktop-pref.desktop  # settings of a desktop Ravana doesn't use

@@ -1,0 +1,2 @@
+// Saves the system before packages change, so Update can go back. Never stops an update.
+DPkg::Pre-Invoke { "if [ -x /usr/local/bin/ravana-undo ]; then /usr/local/bin/ravana-undo save --auto --unless-recent 'Before a change to apps or system' >/dev/null 2>&1 || true; fi"; };

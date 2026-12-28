@@ -1,0 +1,999 @@
+# Portuguese (Brazil) for the words of Ravana OS itself. Written by machine, not yet read by a native speaker.
+msgid ""
+msgstr "Language: pt_BR\nContent-Type: text/plain; charset=UTF-8\n"
+
+msgid "Reconnects when Wi-Fi drops or gets stuck."
+msgstr "Reconecta quando o Wi-Fi cai ou trava."
+
+msgid "Automatic"
+msgstr "Automático"
+
+msgid "Uses your router or internet provider. Not with Private DNS."
+msgstr "Usa seu roteador ou provedor de internet. Não funciona com DNS privado."
+
+msgid "Balanced"
+msgstr "Equilibrado"
+
+msgid "Every app gets a fair share."
+msgstr "Cada app recebe uma parte justa."
+
+msgid "Calls first"
+msgstr "Chamadas primeiro"
+
+msgid "Zoom, Meet, Teams and Discord stay clear while something loads. Loads take a little longer."
+msgstr "Zoom, Meet, Teams e Discord ficam nítidos enquanto algo é baixado. Os downloads demoram um pouco mais."
+
+msgid "Games first"
+msgstr "Jogos primeiro"
+
+msgid "Keeps the delay low while something loads. Loads take a little longer, and it uses more battery."
+msgstr "Mantém o atraso baixo enquanto algo é baixado. Os downloads demoram um pouco mais e gasta mais bateria."
+
+msgid "Off. If Wi-Fi gets stuck, reconnect from the panel."
+msgstr "Desativado. Se o Wi-Fi travar, reconecte pelo painel."
+
+msgid "Connected"
+msgstr "Conectado"
+
+msgid "Steady"
+msgstr "Estável"
+
+msgid "Uneven"
+msgstr "Irregular"
+
+msgid "Unsteady"
+msgstr "Instável"
+
+msgid "Network"
+msgstr "Rede"
+
+msgid "Checking"
+msgstr "Verificando"
+
+msgid "Reading your connection"
+msgstr "Lendo sua conexão"
+
+msgid "What goes first"
+msgstr "O que vem primeiro"
+
+msgid "Firewall"
+msgstr "Firewall"
+
+msgid "Private DNS"
+msgstr "DNS privado"
+
+msgid "Repair by itself"
+msgstr "Reparar sozinho"
+
+msgid "Open"
+msgstr "Abrir"
+
+msgid "Open a port"
+msgstr "Abrir uma porta"
+
+msgid "Lets other devices reach a server or game on this PC."
+msgstr "Permite que outros dispositivos acessem um servidor ou jogo neste PC."
+
+msgid "Who looks up site names (DNS)"
+msgstr "Quem procura os nomes dos sites (DNS)"
+
+msgid "For Wi-Fi and cable. A VPN keeps using its own."
+msgstr "Para Wi-Fi e cabo. Uma VPN continua usando o próprio."
+
+msgid "No answer"
+msgstr "Sem resposta"
+
+msgid "Reconnects when Wi-Fi drops or gets stuck. Last done today at {time}."
+msgstr "Reconecta quando o Wi-Fi cai ou trava. Última vez: hoje às {time}."
+
+msgid "Reconnects when Wi-Fi drops or gets stuck. Last done on {day} at {time}."
+msgstr "Reconecta quando o Wi-Fi cai ou trava. Última vez: {day} às {time}."
+
+msgid "Delay over the last minute"
+msgstr "Atraso no último minuto"
+
+msgid "Delay, last minute"
+msgstr "Atraso, último minuto"
+
+msgid "Port to open"
+msgstr "Porta a abrir"
+
+msgid "Not connected"
+msgstr "Não conectado"
+
+msgid "Pick a network from the panel beside the clock."
+msgstr "Escolha uma rede no painel ao lado do relógio."
+
+msgid "Turned on, but not running. Switch it off and on again."
+msgstr "Ativado, mas não está funcionando. Desligue e ligue de novo."
+
+msgid "Paused, because this network blocks it. It comes back by itself."
+msgstr "Pausado, porque esta rede o bloqueia. Ele volta sozinho."
+
+msgid "Close"
+msgstr "Fechar"
+
+msgid "Open to other devices"
+msgstr "Aberta para outros dispositivos"
+
+msgid "Can't read"
+msgstr "Não foi possível ler"
+
+msgid "The network status couldn't be read."
+msgstr "Não foi possível ler o estado da rede."
+
+msgid "Connected to {name} at {rate}."
+msgstr "Conectado a {name} a {rate}."
+
+msgid "Connected to {name}."
+msgstr "Conectado a {name}."
+
+msgid "Connected by Wi-Fi at {rate}."
+msgstr "Conectado por Wi-Fi a {rate}."
+
+msgid "Connected by cable at {rate}."
+msgstr "Conectado por cabo a {rate}."
+
+msgid "Connected by Wi-Fi."
+msgstr "Conectado por Wi-Fi."
+
+msgid "Connected by cable."
+msgstr "Conectado por cabo."
+
+msgid "Nobody can connect to this computer unless you allow it."
+msgstr "Ninguém pode se conectar a este computador sem sua permissão."
+
+msgid "Off. Other devices on your network can reach this computer."
+msgstr "Desativado. Outros dispositivos da sua rede podem acessar este computador."
+
+msgid "The network can't read or change which names you look up."
+msgstr "A rede não pode ler nem alterar os nomes que você procura."
+
+msgid "Off. The network can read which names you look up."
+msgstr "Desativado. A rede pode ler os nomes que você procura."
+
+msgid "%-d %B"
+msgstr "%-d de %B"
+
+msgid "No reply to the delay test. The internet may be down, or this network blocks the test."
+msgstr "O teste de atraso não respondeu. A internet pode ter caído ou esta rede bloqueia o teste."
+
+msgid "No long delays in the last minute."
+msgstr "Nenhum atraso longo no último minuto."
+
+msgid "1 long delay in the last minute."
+msgstr "1 atraso longo no último minuto."
+
+msgid "{n} long delays in the last minute."
+msgstr "{n} atrasos longos no último minuto."
+
+msgid "Measuring the delay."
+msgstr "Medindo o atraso."
+
+msgid "Close port {port}"
+msgstr "Fechar a porta {port}"
+
+msgid "Port {port}"
+msgstr "Porta {port}"
+
+msgid "That change didn't go through. Try again."
+msgstr "A alteração não funcionou. Tente de novo."
+
+msgid "Ravana OS Update"
+msgstr "Atualização do Ravana OS"
+
+msgid "Check now"
+msgstr "Verificar agora"
+
+msgid "Update all"
+msgstr "Atualizar tudo"
+
+msgid "Cancel"
+msgstr "Cancelar"
+
+msgid "Dismiss"
+msgstr "Dispensar"
+
+msgid "Update"
+msgstr "Atualizar"
+
+msgid "Show list"
+msgstr "Ver lista"
+
+msgid "Hide list"
+msgstr "Ocultar lista"
+
+msgid "System packages"
+msgstr "Pacotes do sistema"
+
+msgid "Apps"
+msgstr "Apps"
+
+msgid "Updates"
+msgstr "Atualizações"
+
+msgid "Install security fixes automatically"
+msgstr "Instalar correções de segurança automaticamente"
+
+msgid "Debian and Peach only. Never restarts your PC."
+msgstr "Só Debian e Peach. Nunca reinicia seu PC."
+
+msgid "Check for updates"
+msgstr "Procurar atualizações"
+
+msgid "6 hours"
+msgstr "6 horas"
+
+msgid "Daily"
+msgstr "Todo dia"
+
+msgid "Weekly"
+msgstr "Toda semana"
+
+msgid "Never"
+msgstr "Nunca"
+
+msgid "Pause"
+msgstr "Pausar"
+
+msgid "Resume"
+msgstr "Retomar"
+
+msgid "Pause updates"
+msgstr "Pausar atualizações"
+
+msgid "For 24 hours"
+msgstr "Por 24 horas"
+
+msgid "For 7 days"
+msgstr "Por 7 dias"
+
+msgid "Until I resume"
+msgstr "Até eu retomar"
+
+msgid "Automatic updates"
+msgstr "Atualizações automáticas"
+
+msgid "Everything else waits for you to press Update."
+msgstr "Todo o resto espera você clicar em Atualizar."
+
+msgid "Save now"
+msgstr "Salvar agora"
+
+msgid "Save the system as it is now"
+msgstr "Salvar o sistema como está agora"
+
+msgid "Reading"
+msgstr "Lendo"
+
+msgid "Ravana OS saves itself before every update. If the PC no longer starts, choose \"Go back to an earlier state\" in the start menu."
+msgstr "O Ravana OS se salva antes de cada atualização. Se o PC não iniciar mais, escolha \"Go back to an earlier state\" no menu de inicialização."
+
+msgid "Support for the newest PCs"
+msgstr "Suporte para os PCs mais novos"
+
+msgid "This PC"
+msgstr "Este PC"
+
+msgid "Newer Linux and graphics. Try it if Wi-Fi, sound or the screen don't work properly. Needs a restart."
+msgstr "Linux e gráficos mais novos. Tente se o Wi-Fi, o som ou a tela não funcionarem bem. Precisa reiniciar."
+
+msgid "On. Its updates wait for you to press Update."
+msgstr "Ativado. As atualizações esperam você clicar em Atualizar."
+
+msgid "Not with the NVIDIA driver on this PC."
+msgstr "Não com o driver NVIDIA neste PC."
+
+msgid "Show activity"
+msgstr "Ver atividade"
+
+msgid "Hide activity"
+msgstr "Ocultar atividade"
+
+msgid "Activity"
+msgstr "Atividade"
+
+msgid "%-d %B, %H:%M"
+msgstr "%-d de %B, %H:%M"
+
+msgid "%-d %B %Y, %H:%M"
+msgstr "%-d de %B de %Y, %H:%M"
+
+msgid "Packages to update"
+msgstr "Pacotes para atualizar"
+
+msgid "Nothing is installed until you press Update, except security fixes if you turned them on."
+msgstr "Nada é instalado até você clicar em Atualizar, exceto correções de segurança se você as ativou."
+
+msgid "Up to date"
+msgstr "Em dia"
+
+msgid "Can't check"
+msgstr "Não foi possível verificar"
+
+msgid "The update status couldn't be read. Press Check now to try again."
+msgstr "Não foi possível ler o estado. Clique em Verificar agora para tentar de novo."
+
+msgid "Ravana OS releases can't be reached. Check your connection."
+msgstr "Não foi possível acessar as versões do Ravana OS. Verifique sua conexão."
+
+msgid "Waiting for your password if it's needed"
+msgstr "Aguardando sua senha, se necessário"
+
+msgid "Cancelling"
+msgstr "Cancelando"
+
+msgid "Go back"
+msgstr "Voltar"
+
+msgid "Go back and restart"
+msgstr "Voltar e reiniciar"
+
+msgid "Go back to this moment? {time}"
+msgstr "Voltar a este momento? {time}"
+
+msgid "Go back to: {time}"
+msgstr "Voltar para: {time}"
+
+msgid "Delete the save from: {time}"
+msgstr "Excluir a cópia de: {time}"
+
+msgid "Restart to finish going back."
+msgstr "Reinicie para concluir a volta."
+
+msgid "The system, its settings and apps from Debian go back to that moment, and so does your password if you changed it since. Your files and apps from the Store stay as they are. You can undo this too."
+msgstr "O sistema, suas configurações e os apps do Debian voltam a esse momento, e também sua senha, se você a mudou depois. Seus arquivos e apps da loja ficam como estão. Você também pode desfazer isso."
+
+msgid "That didn't work. Try again."
+msgstr "Não funcionou. Tente de novo."
+
+msgid "Today, {time}"
+msgstr "Hoje, {time}"
+
+msgid "Yesterday, {time}"
+msgstr "Ontem, {time}"
+
+msgid "Before {n} system updates"
+msgstr "Antes de {n} atualizações do sistema"
+
+msgid "Before 1 system update"
+msgstr "Antes de 1 atualização do sistema"
+
+msgid "Before Ravana OS {version}"
+msgstr "Antes do Ravana OS {version}"
+
+msgid "Before going back"
+msgstr "Antes de voltar"
+
+msgid "Before newest PC support"
+msgstr "Antes do suporte a PCs novos"
+
+msgid "Before the steady Linux"
+msgstr "Antes do Linux estável"
+
+msgid "Saved by you"
+msgstr "Salvo por você"
+
+msgid "Updating"
+msgstr "Atualizando"
+
+msgid "Saving"
+msgstr "Salvando"
+
+msgid "Pausing"
+msgstr "Pausando"
+
+msgid "Resuming"
+msgstr "Retomando"
+
+msgid "Preparing"
+msgstr "Preparando"
+
+msgid "Checking for updates"
+msgstr "Procurando atualizações"
+
+msgid "Updating Ravana OS"
+msgstr "Atualizando o Ravana OS"
+
+msgid "Updating system packages"
+msgstr "Atualizando pacotes do sistema"
+
+msgid "Updating apps"
+msgstr "Atualizando apps"
+
+msgid "Restart to finish"
+msgstr "Reinicie para concluir"
+
+msgid "Updates are installed. They take effect after a restart."
+msgstr "As atualizações estão instaladas. Elas valem após reiniciar."
+
+msgid "1 update ready"
+msgstr "1 atualização pronta"
+
+msgid "{n} updates ready"
+msgstr "{n} atualizações prontas"
+
+msgid "1 package to update"
+msgstr "1 pacote para atualizar"
+
+msgid "{n} packages to update"
+msgstr "{n} pacotes para atualizar"
+
+msgid "{names} and {n} more"
+msgstr "{names} e mais {n}"
+
+msgid "Version {current}"
+msgstr "Versão {current}"
+
+msgid "Version {new} is ready. You have {current}."
+msgstr "A versão {new} está pronta. Você tem a {current}."
+
+msgid "Paused"
+msgstr "Pausado"
+
+msgid "Paused until you resume"
+msgstr "Pausado até você retomar"
+
+msgid "Paused until %A %-d %B, %H:%M"
+msgstr "Pausado até %A, %-d de %B, %H:%M"
+
+msgid "Stops checks and automatic fixes"
+msgstr "Para as verificações e correções automáticas"
+
+msgid "Unknown"
+msgstr "Desconhecido"
+
+msgid "That didn't finish"
+msgstr "Não foi concluído"
+
+msgid "Check your connection, then try again."
+msgstr "Verifique sua conexão e tente de novo."
+
+msgid "Delete"
+msgstr "Excluir"
+
+msgid "Show fewer"
+msgstr "Ver menos"
+
+msgid "Show all {n}"
+msgstr "Ver todos os {n}"
+
+msgid "Takes a second. Useful before you try something out."
+msgstr "Leva um segundo. Útil antes de testar algo."
+
+msgid "Works after Ravana OS is installed."
+msgstr "Funciona depois que o Ravana OS é instalado."
+
+msgid "This disk was set up before Ravana OS could go back. A new install can."
+msgstr "Este disco foi preparado antes de o Ravana OS poder voltar. Uma nova instalação pode."
+
+msgid "Still updating"
+msgstr "Ainda atualizando"
+
+msgid "Packages are being installed. Close this window when that finishes."
+msgstr "Pacotes estão sendo instalados. Feche esta janela quando terminar."
+
+msgid "Windows apps open with {app}"
+msgstr "Apps do Windows abrem com {app}"
+
+msgid "It runs many Windows apps, but not all of them. Open only files you trust: a harmful Windows app can still reach your files."
+msgstr "Ele executa muitos apps do Windows, mas não todos. Abra só arquivos em que você confia: um app nocivo ainda pode alcançar seus arquivos."
+
+msgid "Office files open with {app}"
+msgstr "Arquivos do Office abrem com {app}"
+
+msgid "It opens and saves Word, Excel and PowerPoint files too."
+msgstr "Também abre e salva arquivos do Word, Excel e PowerPoint."
+
+msgid "Torrents open with {app}"
+msgstr "Torrents abrem com {app}"
+
+msgid "No app opens this file yet"
+msgstr "Nenhum app abre este arquivo ainda"
+
+msgid "Open the Store"
+msgstr "Abrir a loja"
+
+msgid "This app didn't come from the Store, so nobody has checked it. It can read your files and use the internet."
+msgstr "Este app não veio da loja, então ninguém o verificou. Ele pode ler seus arquivos e usar a internet."
+
+msgid "Open it only if you trust the place you got it from."
+msgstr "Abra só se você confia no lugar de onde veio."
+
+msgid "This app can't be opened from here"
+msgstr "Este app não pode ser aberto daqui"
+
+msgid "The folder it is in doesn't allow apps to run. Move it to your Home folder and try again."
+msgstr "A pasta onde ele está não permite executar apps. Mova-o para sua pasta pessoal e tente de novo."
+
+msgid "“{file}” needs {app}, a free app from the Store."
+msgstr "“{file}” precisa do {app}, um app grátis da loja."
+
+msgid "Get {app}"
+msgstr "Obter {app}"
+
+msgid "“{file}” is a file of the type “{type}”. Look for an app in the Store."
+msgstr "“{file}” é um arquivo do tipo “{type}”. Procure um app na loja."
+
+msgid "Open “{file}”?"
+msgstr "Abrir “{file}”?"
+
+msgid "OK"
+msgstr "OK"
+
+msgid "Typing"
+msgstr "Digitação"
+
+msgid "Languages"
+msgstr "Idiomas"
+
+msgid "Ctrl+Space goes to the next language, then back to your keyboard."
+msgstr "Ctrl+Espaço vai para o próximo idioma e depois volta ao seu teclado."
+
+msgid "Not in this session"
+msgstr "Não nesta sessão"
+
+msgid "Sign out and choose Plasma (Wayland) to use these languages."
+msgstr "Saia e escolha Plasma (Wayland) para usar estes idiomas."
+
+msgid "Ready. Press Ctrl+Space in any app."
+msgstr "Pronto. Pressione Ctrl+Espaço em qualquer app."
+
+msgid "Choose the languages you write in."
+msgstr "Escolha os idiomas em que você escreve."
+
+msgid "Every other language"
+msgstr "Todos os outros idiomas"
+
+msgid "Keyboard layouts"
+msgstr "Layouts de teclado"
+
+msgid "Russian, Arabic, Greek, Thai and most others only need their own keyboard layout."
+msgstr "Russo, árabe, grego, tailandês e a maioria dos outros só precisam do próprio layout de teclado."
+
+msgid "Chinese, Simplified"
+msgstr "Chinês simplificado"
+
+msgid "Chinese, Traditional"
+msgstr "Chinês tradicional"
+
+msgid "Japanese"
+msgstr "Japonês"
+
+msgid "Korean"
+msgstr "Coreano"
+
+msgid "Vietnamese"
+msgstr "Vietnamita"
+
+msgid "Sinhala"
+msgstr "Cingalês"
+
+msgid "Tamil"
+msgstr "Tâmil"
+
+msgid "Hindi"
+msgstr "Hindi"
+
+msgid "Bengali"
+msgstr "Bengali"
+
+msgid "Telugu"
+msgstr "Telugu"
+
+msgid "Marathi"
+msgstr "Marati"
+
+msgid "Gujarati"
+msgstr "Guzerate"
+
+msgid "Kannada"
+msgstr "Canarês"
+
+msgid "Malayalam"
+msgstr "Malaiala"
+
+msgid "Punjabi"
+msgstr "Punjabi"
+
+msgid "Type Pinyin"
+msgstr "Digite em pinyin"
+
+msgid "Type Zhuyin"
+msgstr "Digite em zhuyin"
+
+msgid "Type Romaji"
+msgstr "Digite em romaji"
+
+msgid "Type Hangul"
+msgstr "Digite em hangul"
+
+msgid "Type Telex"
+msgstr "Digite em Telex"
+
+msgid "Type how it sounds"
+msgstr "Digite como se fala"
+
+msgid "Progress"
+msgstr "Progresso"
+
+msgid "Blades:"
+msgstr "Lâminas:"
+
+msgid "Light the blade of the space I am in"
+msgstr "Iluminar a lâmina do espaço em que estou"
+
+msgid "Off"
+msgstr "Desativado"
+
+msgid "On"
+msgstr "Ativado"
+
+msgid "Not in use"
+msgstr "Sem uso"
+
+msgid "By cable"
+msgstr "Por cabo"
+
+msgid "Connecting"
+msgstr "Conectando"
+
+msgid "%1 h %2 min"
+msgstr "%1 h %2 min"
+
+msgid "%1 min"
+msgstr "%1 min"
+
+msgid "Full"
+msgstr "Cheia"
+
+msgid "%1%, charging"
+msgstr "%1%, carregando"
+
+msgid "%1%, %2 left"
+msgstr "%1%, restam %2"
+
+msgid "Battery %1%"
+msgstr "Bateria: %1%"
+
+msgid "Network, sound, battery and notifications"
+msgstr "Rede, som, bateria e notificações"
+
+msgid "Back"
+msgstr "Voltar"
+
+msgid "Networks"
+msgstr "Redes"
+
+msgid "No networks in reach yet. Still looking."
+msgstr "Nenhuma rede por perto ainda. Procurando."
+
+msgid "Wi-Fi is off. Turn it on to see networks."
+msgstr "O Wi-Fi está desativado. Ative para ver as redes."
+
+msgid "Saved"
+msgstr "Salva"
+
+msgid "Open: anyone can listen in"
+msgstr "Aberta: qualquer um pode espionar"
+
+msgid "Disconnect"
+msgstr "Desconectar"
+
+msgid "Password for %1"
+msgstr "Senha de %1"
+
+msgid "Password"
+msgstr "Senha"
+
+msgid "Connect"
+msgstr "Conectar"
+
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+msgid "Not available"
+msgstr "Indisponível"
+
+msgid "%1 devices"
+msgstr "%1 dispositivos"
+
+msgid "Blocking visitors"
+msgstr "Bloqueando visitas"
+
+msgid "Calls go in front"
+msgstr "Chamadas na frente"
+
+msgid "Night look"
+msgstr "Visual noturno"
+
+msgid "Quiet"
+msgstr "Silêncio"
+
+msgid "No pop-ups"
+msgstr "Sem avisos"
+
+msgid "Turn sound on"
+msgstr "Ativar som"
+
+msgid "Mute"
+msgstr "Silenciar"
+
+msgid "Volume"
+msgstr "Volume"
+
+msgid "Brightness of %1"
+msgstr "Brilho de %1"
+
+msgid "Plugged in"
+msgstr "Na tomada"
+
+msgid "Settings"
+msgstr "Configurações"
+
+msgid "Lock"
+msgstr "Bloquear"
+
+msgid "Turn off or restart"
+msgstr "Desligar ou reiniciar"
+
+msgid "%1: more choices"
+msgstr "%1: mais opções"
+
+msgid "Search"
+msgstr "Buscar"
+
+msgid "Find an app, a file or a setting"
+msgstr "Encontre um app, um arquivo ou uma configuração"
+
+msgid "Search apps, files and settings"
+msgstr "Buscar apps, arquivos e configurações"
+
+msgid "Pick up again"
+msgstr "Continuar"
+
+msgid "All apps"
+msgstr "Todos os apps"
+
+msgid "Nothing on this computer matches that."
+msgstr "Nada neste computador corresponde."
+
+msgid "Search the web"
+msgstr "Buscar na web"
+
+msgid "Click to see all your spaces, scroll to change space"
+msgstr "Clique para ver todos os seus espaços; role para mudar de espaço"
+
+msgid "Show all spaces"
+msgstr "Ver todos os espaços"
+
+msgid "Show all ten spaces"
+msgstr "Ver os dez espaços"
+
+msgid "Your ten spaces"
+msgstr "Seus dez espaços"
+
+msgid "Give each part of your day its own space. The ones you let rest give memory back, while music, calls and downloads go on."
+msgstr "Dê a cada parte do seu dia um espaço próprio. Os que descansam devolvem memória, enquanto música, chamadas e downloads continuam."
+
+msgid "Rest the others"
+msgstr "Descansar os outros"
+
+msgid "Let it rest"
+msgstr "Deixar descansar"
+
+msgid "Nothing open here"
+msgstr "Nada aberto aqui"
+
+msgid "Open an app and this space becomes yours."
+msgstr "Abra um app e este espaço será seu."
+
+msgid "Resting"
+msgstr "Descansando"
+
+msgid "Awake"
+msgstr "Acordado"
+
+msgid "Completed"
+msgstr "Concluído"
+
+msgid "Connecting to Ravana Servers..."
+msgstr "Conectando aos servidores Ravana..."
+
+msgid "Checking package catalog"
+msgstr "Verificando o catálogo de pacotes"
+
+msgid "Checking Ravana Servers..."
+msgstr "Verificando os servidores Ravana..."
+
+msgid "Verifying update integrity..."
+msgstr "Verificando a atualização..."
+
+msgid "Checking the checksum and signature"
+msgstr "Verificando a soma e a assinatura"
+
+msgid "System packages up to date"
+msgstr "Pacotes do sistema em dia"
+
+msgid "System packages updated"
+msgstr "Pacotes do sistema atualizados"
+
+msgid "Installing system packages..."
+msgstr "Instalando pacotes do sistema..."
+
+msgid "Downloading system updates from Ravana Servers..."
+msgstr "Baixando atualizações do sistema..."
+
+msgid "Updating apps from Ravana Servers..."
+msgstr "Atualizando apps..."
+
+msgid "Apps up to date"
+msgstr "Apps em dia"
+
+msgid "App updates complete"
+msgstr "Apps atualizados"
+
+msgid "Checking what is available..."
+msgstr "Verificando o que há disponível..."
+
+msgid "Downloading..."
+msgstr "Baixando..."
+
+msgid "Installing..."
+msgstr "Instalando..."
+
+msgid "Cleaning up..."
+msgstr "Limpando..."
+
+msgid "Done"
+msgstr "Pronto"
+
+msgid "Restart to use it"
+msgstr "Reinicie para usar"
+
+msgid "Connection, DNS & Firewall"
+msgstr "Conexão, DNS e firewall"
+
+msgid "Measure your connection, prioritise games and calls, and manage DNS and the firewall"
+msgstr "Meça sua conexão, priorize jogos e chamadas e gerencie o DNS e o firewall"
+
+msgid "Languages to type in"
+msgstr "Idiomas para digitar"
+
+msgid "Type Chinese, Japanese, Korean, Vietnamese, Sinhala, Tamil, Hindi and more"
+msgstr "Digite em chinês, japonês, coreano, vietnamita, cingalês, tâmil, hindi e mais"
+
+msgid "Software & System Updater"
+msgstr "Atualizador de programas e sistema"
+
+msgid "Check for, install, schedule, or pause updates"
+msgstr "Procure, instale, agende ou pause atualizações"
+
+msgid "9.9.9.9. Blocks known malicious sites."
+msgstr "9.9.9.9. Bloqueia sites maliciosos conhecidos."
+
+msgid "1 system update"
+msgstr "1 atualização do sistema"
+
+msgid "{n} system updates"
+msgstr "{n} atualizações do sistema"
+
+msgid "1 app update"
+msgstr "1 atualização de app"
+
+msgid "{n} app updates"
+msgstr "{n} atualizações de apps"
+
+msgid "Updates are ready"
+msgstr "Há atualizações prontas"
+
+msgid "{list}. Open Ravana OS Update when it suits you."
+msgstr "{list}. Abra a Atualização do Ravana OS quando quiser."
+
+msgid "Private DNS is paused"
+msgstr "O DNS privado está pausado"
+
+msgid "This network blocks it. It comes back by itself when you can use it again."
+msgstr "Esta rede o bloqueia. Ele volta sozinho quando for possível."
+
+msgid "Before a change to apps or system"
+msgstr "Antes de uma mudança em apps ou no sistema"
+
+msgid "Home"
+msgstr "Início"
+
+msgid "Web"
+msgstr "Web"
+
+msgid "Work"
+msgstr "Trabalho"
+
+msgid "Study"
+msgstr "Estudo"
+
+msgid "Code"
+msgstr "Código"
+
+msgid "Chat"
+msgstr "Conversa"
+
+msgid "Music"
+msgstr "Música"
+
+msgid "Photos"
+msgstr "Fotos"
+
+msgid "Play"
+msgstr "Jogos"
+
+msgid "Spare"
+msgstr "Livre"
+
+msgid "That password is not right. Try again."
+msgstr "Essa senha não está certa. Tente de novo."
+
+msgid "Account name"
+msgstr "Nome da conta"
+
+msgid "Caps Lock is on"
+msgstr "Caps Lock ativado"
+
+msgid "Signing in"
+msgstr "Entrando"
+
+msgid "Keyboard layout"
+msgstr "Layout do teclado"
+
+msgid "Desktop"
+msgstr "Área de trabalho"
+
+msgid "Pick an account"
+msgstr "Escolher uma conta"
+
+msgid "Use another account"
+msgstr "Usar outra conta"
+
+msgid "Sleep"
+msgstr "Suspender"
+
+msgid "Restart"
+msgstr "Reiniciar"
+
+msgid "Turn off"
+msgstr "Desligar"
+
+msgid "Switch user"
+msgstr "Trocar de usuário"
+
+msgid "Your ten spaces are waiting as you left them."
+msgstr "Seus dez espaços estão esperando como você os deixou."
+
+msgid "Hide password"
+msgstr "Ocultar senha"
+
+msgid "Show password"
+msgstr "Mostrar senha"
+
+msgid "Made by"
+msgstr "Feito por"
+
+msgid "Ten spaces, one crown"
+msgstr "Dez espaços, uma coroa"
+
+msgid "Give each job its own space. Click the crown in the bar to see all ten."
+msgstr "Dê a cada tarefa um espaço próprio. Clique na coroa na barra para ver os dez."
+
+msgid "Everything in one search"
+msgstr "Tudo em uma só busca"
+
+msgid "Press the magnifier and start typing to find an app or a setting."
+msgstr "Clique na lupa e digite para encontrar um app ou uma configuração."
+
+msgid "Day or night"
+msgstr "Dia ou noite"
+
+msgid "Change the whole look at any time from the panel beside the clock."
+msgstr "Mude todo o visual quando quiser pelo painel ao lado do relógio."

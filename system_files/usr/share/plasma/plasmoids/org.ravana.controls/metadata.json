@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "NVYLO" }],
+        "Category": "System Information",
+        "Description": "Network, sound, battery and notifications in one place",
+        "EnabledByDefault": true,
+        "Id": "org.ravana.controls",
+        "License": "GPL-2.0-or-later",
+        "Name": "Quick Controls",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

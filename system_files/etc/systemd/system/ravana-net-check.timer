@@ -1,0 +1,8 @@
+[Unit]
+Description=Ravana OS Wi-Fi check
+# ravana-net starts it when Wi-Fi connects and the dispatcher stops it when it drops
+
+[Timer]
+OnActiveSec=30
+OnUnitActiveSec=30
+AccuracySec=5

@@ -1,0 +1,175 @@
+#!/usr/bin/python3 -I
+"""Move the unused memory of resting apps into compressed swap.
+
+Started for a moment by the window manager (ravana-rest@.service), never kept running.
+Once after sign-in (ravana-settle.timer) it does the same for what the desktop only needed to start.
+Apps are not frozen: they go on working, and memory they touch comes straight back.
+
+Argument: --desktop, or <spaces>[.<pid>...][_<pid>...]. <spaces> has one 0 or 1 per space (1 = resting),
+then come the apps to rest, and after _ those that have a window in a space that is awake.
+"""
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+CGROUPS = Path("/sys/fs/cgroup")
+STEP = 16 * 1024 * 1024
+KEEP_SWAP_FREE = 0.25
+
+
+def app_group(pid: int, proc: Path = Path("/proc")) -> str | None:
+    """The app's own control group. None for the desktop itself and for anything that is not an app."""
+    try:
+        line = next(x for x in (proc / str(pid) / "cgroup").read_text().splitlines() if x.startswith("0::"))
+    except (OSError, StopIteration):
+        return None
+    path = line[3:]
+    parts = path.strip("/").split("/")
+    if ".." in parts or "app.slice" not in parts[:-1] or not parts[-1].startswith("app-"):
+        return None
+    return path
+
+
+def family(pids: set[int], proc: Path = Path("/proc")) -> set[int]:
+    """These programs and everything they started. A browser spreads over more than one control group."""
+    children: dict[int, list[int]] = {}
+    for stat in proc.glob("[0-9]*/stat"):
+        try:
+            parent = int(stat.read_text().rpartition(")")[2].split()[1])
+        except (OSError, ValueError, IndexError):
+            continue
+        children.setdefault(parent, []).append(int(stat.parent.name))
+    found, todo = set(), list(pids)
+    while todo:
+        pid = todo.pop()
+        if pid not in found:
+            found.add(pid)
+            todo += children.get(pid, [])
+    return found
+
+
+def own_group() -> Path:
+    line = next(x for x in Path("/proc/self/cgroup").read_text().splitlines() if x.startswith("0::"))
+    return CGROUPS / line[3:].lstrip("/")
+
+
+def busy_pids(dump: str) -> tuple[set[int], bool]:
+    """Programs that play, record or share the screen right now, and whether all of them could be told."""
+    try:
+        objects = [((o.get("info") or {}).get("props") or {}, o) for o in json.loads(dump)]
+    except ValueError:
+        return set(), False
+    owner = {o.get("id"): p.get("application.process.id") for p, o in objects if str(o.get("type")).endswith(":Client")}
+    found, sure = set(), True
+    for props, node in objects:
+        if (node.get("info") or {}).get("state") == "running" and str(props.get("media.class", "")).startswith("Stream/"):
+            pid = props.get("application.process.id") or owner.get(props.get("client.id"))
+            if str(pid).isdigit():
+                found.add(int(pid))
+            else:
+                sure = False
+    return found, sure
+
+
+def left_behind(pids: set[int], proc: Path = Path("/proc"), groups: Path = CGROUPS) -> set[str]:
+    """Chromium apps move to a new group while they start. What they used before stays with the old one."""
+    def home(pid: int) -> Path | None:
+        try:
+            return (proc / str(pid) / "exe").readlink().parent
+        except OSError:
+            return None
+
+    homes = {h for p in pids if (h := home(p)) and h not in (Path("/usr/bin"), Path("/bin"), Path("/usr/lib"), Path("/usr/libexec"))}
+    found = set()
+    for folder in {Path(g).parent for p in pids if (g := app_group(p, proc))}:
+        for group in (groups / str(folder).lstrip("/")).glob("app-*"):
+            try:
+                inside = [int(p) for p in (group / "cgroup.procs").read_text().split()]
+            except OSError:
+                continue
+            if inside and all(home(p) in homes for p in inside):
+                found.add(str(folder / group.name))
+    return found
+
+
+def swap_has_room(meminfo: str) -> bool:
+    values = {k: int(v.split()[0]) for k, _, v in (x.partition(":") for x in meminfo.splitlines()) if v.split()}
+    return values.get("SwapFree", 0) > values.get("SwapTotal", 0) * KEEP_SWAP_FREE
+
+
+def app_memory(group: Path) -> int:
+    for line in (group / "memory.stat").read_text().splitlines():
+        if line.startswith("anon "):
+            return int(line.split()[1])
+    return 0
+
+
+def rest(group: Path, part: float = 0.85) -> int:
+    """Ask the kernel to move the app's least used memory out. Returns the bytes moved."""
+    start = left = app_memory(group)
+    # what an app still needs comes back at once, so ask for most of it but not all
+    for _ in range(int(start * part) // STEP):
+        if not swap_has_room(Path("/proc/meminfo").read_text()):
+            break
+        try:
+            # swappiness=200: leave the app's files alone, reading those from the disk again is slower
+            (group / "memory.reclaim").write_text(f"{STEP} swappiness=200")
+        except OSError:
+            break
+        left = app_memory(group)
+        if left < start * (1 - part):
+            break
+    return start - left
+
+
+def show(spaces: str) -> None:
+    """Dim the bars of resting spaces in the crown."""
+    script = (
+        'panels().forEach(p => p.widgets("org.ravana.crown").forEach(w => {'
+        f' w.currentConfigGroup = ["General"]; w.writeConfig("resting", "{spaces}"); }}))'
+    )
+    subprocess.run(
+        ["busctl", "--user", "--timeout=5", "call", "org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell", "evaluateScript", "s", script],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
+    )
+
+
+def main() -> None:
+    if sys.argv[1:] == ["--desktop"]:
+        user = next(p for p in own_group().parents if p.name.startswith("user@"))
+        for name in ("session.slice", "background.slice"):
+            print(f"{name}: {rest(user / name, 0.5) // 2**20} MB moved")
+        return
+    asked, _, awake = (sys.argv[1] if len(sys.argv) == 2 else "").partition("_")
+    spaces, *pids = asked.split(".")
+    if not spaces or set(spaces) - {"0", "1"}:
+        sys.exit("usage: rest --desktop | <spaces>[.<pid>...][_<pid>...]")
+    show(spaces)
+    try:
+        busy, sure = busy_pids(subprocess.run(["pw-dump"], capture_output=True, text=True, timeout=5).stdout)
+    except (OSError, subprocess.TimeoutExpired):
+        busy, sure = set(), False
+    # a sandboxed app gives a process number that means nothing out here
+    sure = sure and all(app_group(p) for p in busy)
+    groups = set()
+    for pid in {int(p) for p in pids if p.isdigit()}:
+        members = family({pid})
+        if members & busy:
+            print(f"{pid}: plays or records, left alone")
+            continue
+        groups |= {g for p in members if (g := app_group(p))} | left_behind(members)
+    groups -= {app_group(int(p)) for p in awake.split(".") if p.isdigit()} | {app_group(p) for p in busy}
+    for group in sorted(groups):
+        name = group.rsplit("/", 1)[-1]
+        if not sure and "flatpak" in name:
+            print(f"{name}: may play or record, left alone")
+            continue
+        try:
+            print(f"{name}: {rest(CGROUPS / group.lstrip('/')) // 2**20} MB moved")
+        except OSError as error:
+            print(f"{name}: {error.strerror}")
+
+
+if __name__ == "__main__":
+    main()

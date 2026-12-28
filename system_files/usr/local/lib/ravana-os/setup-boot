@@ -1,0 +1,33 @@
+#!/bin/sh
+# Makes the PC start with Secure Boot on. Safe to run again.
+#   setup-boot install   run by the installer: writes the signed start files, also in the fallback place
+#   setup-boot           run by updates: only adds the missing settings file
+#
+# Debian's signed GRUB always looks for its settings in EFI/debian, whatever folder it
+# was started from. Ravana's own folder is EFI/ravana, so GRUB found nothing there and
+# stopped at a bare prompt (Debian bug 1017887).
+set -eu
+esp=/boot/efi
+[ -d /sys/firmware/efi ] && mountpoint -q "$esp" || exit 0
+
+if [ "${1:-}" = install ]; then
+    # Some PCs forget their start entries and only read EFI/BOOT. Debian then keeps that copy up to date too.
+    echo 'grub-efi-amd64 grub2/force_efi_extra_removable boolean true' | debconf-set-selections
+    fallback="$esp/EFI/BOOT/BOOTX64.EFI"
+    if [ -f "$fallback" ] && [ ! -e "$fallback.before-ravana" ] && [ -d "$esp/EFI/Microsoft" ]; then
+        cp "$fallback" "$fallback.before-ravana"
+    fi
+    grub-install --target=x86_64-efi --efi-directory="$esp" --bootloader-id=ravana --force-extra-removable
+fi
+
+ours="$esp/EFI/ravana/grub.cfg"
+theirs="$esp/EFI/debian/grub.cfg"
+[ -s "$ours" ] || exit 0
+if [ ! -f "$theirs" ]; then
+    mkdir -p "$esp/EFI/debian"
+    cp "$ours" "$theirs"
+elif [ "${1:-}" = install ] && ! cmp -s "$ours" "$theirs"; then
+    # A Debian beside Ravana. Its menu gives way to Ravana's, which lists it.
+    cp "$theirs" "$theirs.before-ravana"
+    cp "$ours" "$theirs"
+fi

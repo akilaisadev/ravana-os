@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Opens straight into the document: no welcome box, no tip of the day. Both can be switched on again. -->
+<oor:data xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <dependency file="main"/>
+  <oor:component-data oor:package="org.openoffice.Office" oor:name="Common">
+    <node oor:name="Misc">
+      <prop oor:name="FirstRun" oor:type="xs:boolean"><value>false</value></prop>
+      <prop oor:name="ShowTipOfTheDay" oor:type="xs:boolean"><value>false</value></prop>
+    </node>
+  </oor:component-data>
+  <oor:component-data oor:package="org.openoffice" oor:name="Setup">
+    <node oor:name="Product">
+      <prop oor:name="ooSetupLastVersion" oor:type="xs:string"><value>99.9</value></prop>
+    </node>
+  </oor:component-data>
+</oor:data>

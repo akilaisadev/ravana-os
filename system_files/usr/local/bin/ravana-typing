@@ -1,0 +1,178 @@
+#!/usr/bin/python3 -I
+"""Ravana OS Typing: write languages that have more letters than a keyboard has keys.
+
+Uses Fcitx 5. KWin starts it, and only while at least one language is chosen here.
+"""
+from __future__ import annotations
+
+import locale
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HOME = Path.home()
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
+PROFILE = CONFIG / "fcitx5/profile"
+LAUNCHER = "/usr/share/applications/org.fcitx.Fcitx5.desktop"
+ENGINES = Path("/usr/share/fcitx5/inputmethod")
+TABLES = Path("/usr/share/m17n")
+
+# engine, the language's own name, what it is called in English, how it is typed, languages it is chosen for by itself
+LANGUAGES = [
+    ("pinyin", "简体中文", "Chinese, Simplified", "Type Pinyin", ("zh_CN", "zh_SG")),
+    ("chewing", "繁體中文", "Chinese, Traditional", "Type Zhuyin", ("zh_TW", "zh_HK")),
+    ("mozc", "日本語", "Japanese", "Type Romaji", ("ja",)),
+    ("hangul", "한국어", "Korean", "Type Hangul", ("ko",)),
+    ("unikey", "Tiếng Việt", "Vietnamese", "Type Telex", ("vi",)),
+    ("sayura", "සිංහල", "Sinhala", "Type how it sounds", ("si",)),
+    ("m17n_ta_phonetic", "தமிழ்", "Tamil", "Type how it sounds", ("ta",)),
+    ("m17n_hi_phonetic", "हिन्दी", "Hindi", "Type how it sounds", ("hi",)),
+    ("m17n_bn_itrans", "বাংলা", "Bengali", "Type how it sounds", ("bn",)),
+    ("m17n_te_phonetic", "తెలుగు", "Telugu", "Type how it sounds", ("te",)),
+    ("m17n_mr_phonetic", "मराठी", "Marathi", "Type how it sounds", ("mr",)),
+    ("m17n_gu_phonetic", "ગુજરાતી", "Gujarati", "Type how it sounds", ("gu",)),
+    ("m17n_kn_itrans", "ಕನ್ನಡ", "Kannada", "Type how it sounds", ("kn",)),
+    ("m17n_ml_itrans", "മലയാളം", "Malayalam", "Type how it sounds", ("ml",)),
+    ("m17n_pa_phonetic", "ਪੰਜਾਬੀ", "Punjabi", "Type how it sounds", ("pa",)),
+]
+
+
+def available(engine: str) -> bool:
+    if engine.startswith("m17n_"):
+        _, lang, table = engine.split("_", 2)
+        return (TABLES / f"{lang}-{table}.mim").exists()
+    return (ENGINES / f"{engine}.conf").exists()
+
+
+def chosen() -> list[str]:
+    """What is typed with now, or nothing when it is off."""
+    if not config("kwinrc", "Wayland", "InputMethod"):
+        return []
+    try:
+        names = re.findall(r"^Name=(.+)$", PROFILE.read_text(encoding="utf-8"), re.M)
+    except OSError:
+        return []
+    return [e for e, *_ in LANGUAGES if e in names]
+
+
+def config(file: str, group: str, key: str) -> str:
+    res = subprocess.run(["kreadconfig6", "--file", file, "--group", group, "--key", key], capture_output=True, text=True)
+    return res.stdout.strip()
+
+
+def keyboard() -> str:
+    """The layout in use, so the keys stay where they were."""
+    layout = config("kxkbrc", "Layout", "LayoutList")
+    if not layout:
+        try:
+            m = re.search(r'^XKBLAYOUT="?([\w,]+)', Path("/etc/default/keyboard").read_text(encoding="utf-8"), re.M)
+            layout = m.group(1) if m else ""
+        except OSError:
+            pass
+    first = layout.split(",")[0]
+    return first if re.fullmatch(r"[a-z]{2,8}", first) else "us"
+
+
+def write_profile(engines: list[str]) -> None:
+    layout = keyboard()
+    items = [f"keyboard-{layout}", *engines]
+    text = f"[Groups/0]\nName=Default\nDefault Layout={layout}\nDefaultIM={engines[0]}\n\n"
+    text += "".join(f"[Groups/0/Items/{i}]\nName={name}\nLayout=\n\n" for i, name in enumerate(items))
+    PROFILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = PROFILE.with_suffix(".new")
+    tmp.write_text(text + "[GroupOrder]\n0=Default\n", encoding="utf-8")
+    tmp.replace(PROFILE)
+
+
+def switch(on: bool) -> None:
+    cmd = ["kwriteconfig6", "--notify", "--file", "kwinrc", "--group", "Wayland", "--key", "InputMethod"]
+    subprocess.run([*cmd, LAUNCHER] if on else [*cmd, "--delete"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def running() -> bool:
+    return subprocess.run(["pgrep", "-u", str(os.getuid()), "-x", "fcitx5"], stdout=subprocess.DEVNULL).returncode == 0
+
+
+def apply(engines: list[str]) -> None:
+    switch(False)  # it writes its own list when it stops, so ours has to come after
+    for _ in range(30):
+        if not running():
+            break
+        time.sleep(.1)
+    if engines:
+        write_profile(engines)
+        switch(True)
+
+
+def first_start() -> None:
+    """Someone who picked such a language in the installer can type it at once."""
+    done = CONFIG / "ravana-typing"
+    if done.exists() or PROFILE.exists():
+        return
+    lang = os.environ.get("LC_ALL") or os.environ.get("LANG") or ""
+    for engine, *_, codes in LANGUAGES:
+        if any(lang == c or lang.startswith((c + ".", c + "_", c + "@")) for c in codes) and available(engine):
+            write_profile([engine])
+            switch(True)
+    CONFIG.mkdir(parents=True, exist_ok=True)
+    done.touch()
+
+
+if sys.argv[1:] == ["--first-start"]:
+    first_start()
+    raise SystemExit(0)
+
+sys.path.insert(0, "/usr/share/ravana-os/ui")
+sys.dont_write_bytecode = True
+
+from PyQt6.QtCore import QTimer  # noqa: E402
+
+from ravana_ui import Group, Row, Switch, Window, button, run_app, tr  # noqa: E402
+
+
+class Typing(Window):
+    def __init__(self) -> None:
+        super().__init__(tr("Typing"), (720, 780))
+        self.switches: dict[str, Switch] = {}
+        wayland = os.environ.get("XDG_SESSION_TYPE") == "wayland"
+        group = Group(tr("Languages"), tr("Ctrl+Space goes to the next language, then back to your keyboard."))
+        now = chosen()
+        lang = locale.getlocale()[0] or ""
+        # the person's own language first
+        order = sorted((x for x in LANGUAGES if available(x[0])), key=lambda x: not lang.startswith(x[4]))
+        for engine, own, name, how, _ in order:
+            sw = Switch(tr(name))
+            sw.setChecked(engine in now)
+            sw.setEnabled(wayland)
+            sw.clicked.connect(lambda _on: self.later.start())
+            self.switches[engine] = sw
+            group.add(Row(own, f"{tr(name)}. {tr(how)}.", trailing=[sw]))
+        self.body.addWidget(group)
+        self.body.addWidget(Group(tr("Every other language")).add(Row(
+            tr("Keyboard layouts"), tr("Russian, Arabic, Greek, Thai and most others only need their own keyboard layout."),
+            trailing=[button(tr("Open"), on_click=lambda: subprocess.Popen(["systemsettings", "kcm_keyboard"]))])))
+        self.body.addStretch(1)
+        self.later = QTimer(self, singleShot=True, interval=350)  # several switches, one change
+        self.later.timeout.connect(self.save)
+        self.show_state()
+        if not wayland:
+            self.set_status(tr("Not in this session"), tr("Sign out and choose Plasma (Wayland) to use these languages."), "warn")
+
+    def picked(self) -> list[str]:
+        return [e for e, sw in self.switches.items() if sw.isChecked()]
+
+    def show_state(self) -> None:
+        on = self.picked()
+        self.set_status(tr("Typing"), tr("Ready. Press Ctrl+Space in any app.") if on else tr("Choose the languages you write in."))
+
+    def save(self) -> None:
+        apply(self.picked())
+        self.show_state()
+
+
+if __name__ == "__main__":
+    locale.setlocale(locale.LC_ALL, "")
+    raise SystemExit(run_app("Typing", "ravana-typing", Typing))

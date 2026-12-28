@@ -32,8 +32,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Free disk space
@@ -127,7 +128,7 @@ jobs:
 
       - name: Upload screenshot artifacts
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ui-previews-r${{ github.run_number }}
           path: |
@@ -139,7 +140,7 @@ jobs:
 
       - name: Publish UI preview release (keeps latest 2)
         if: success() && hashFiles('previews/*.jpg') != ''
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: ui-preview-r${{ github.run_number }}
           name: "Ravana OS UI Preview #${{ github.run_number }} (${{ github.sha }})"
@@ -147,7 +148,7 @@ jobs:
           make_latest: false
           body: |
             Automated headless KDE Plasma 6 UI previews for commit `${{ github.sha }}`.
-            Download any `.jpg` / `.png` asset below to inspect the rendered desktop, Kickoff menu, Ravana OS Update Center, PCManFM-Qt, FSearch, About System, and Konsole without downloading the 2 GB ISO.
+            Download any `.jpg` / `.png` asset below to inspect the rendered desktop, search, Ravana OS Update Center, PCManFM-Qt, FSearch, About System, and Konsole without downloading the 2 GB ISO.
           files: |
             previews/*.jpg
             shots/*.png

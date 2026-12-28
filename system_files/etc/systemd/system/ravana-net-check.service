@@ -1,0 +1,28 @@
+[Unit]
+Description=Ravana OS Wi-Fi check
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/ravana-os/check-wifi
+StandardInput=null
+# twice a minute: keep it out of the journal
+LogLevelMax=warning
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK
+CapabilityBoundingSet=CAP_NET_RAW
+MemoryDenyWriteExecute=true
+ProtectControlGroups=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectClock=true
+ProtectHostname=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+LockPersonality=true
+SystemCallArchitectures=native

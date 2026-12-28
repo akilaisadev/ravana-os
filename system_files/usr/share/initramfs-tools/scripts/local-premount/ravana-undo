@@ -1,0 +1,34 @@
+#!/bin/sh
+# "Go back to an earlier state" in the start menu: swaps the system for the chosen save, then starts it.
+# If anything is not as expected, the PC starts as it was.
+[ "$1" = prereqs ] && { echo; exit 0; }
+
+want=
+for word in $(cat /proc/cmdline); do
+    case "$word" in ravana.undo=*) want="${word#ravana.undo=}" ;; esac
+done
+case "$want" in ''|*[!0-9_-]*) exit 0 ;; esac
+[ -x /bin/btrfs ] && [ -x /bin/mv-swap ] || exit 0
+
+top=/run/ravana-undo-top
+mkdir -p "$top"
+modprobe -q btrfs
+mount -t btrfs -o subvolid=5 "$ROOT" "$top" || exit 0
+
+swap() {
+    [ -d "$top/@undo/$want/root/usr" ] && [ -d "$top/@/usr" ] || return 1
+    n=1
+    while [ -e "$top/@undo/left-$n" ]; do n=$((n + 1)); done
+    mkdir "$top/@undo/left-$n" || return 1
+    btrfs subvolume snapshot "$top/@undo/$want/root" "$top/@undo/left-$n/root" || return 1
+    btrfs filesystem sync "$top"
+    mv-swap --exchange --no-target-directory "$top/@undo/left-$n/root" "$top/@" || return 1
+    btrfs filesystem sync "$top"
+}
+if swap >/dev/null 2>&1; then
+    echo "Went back to $want"
+else
+    echo "Could not go back. Starting as before."
+fi
+umount "$top"
+exit 0

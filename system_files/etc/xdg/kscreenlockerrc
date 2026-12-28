@@ -2,4 +2,4 @@
 WallpaperPlugin=org.kde.image
 
 [Greeter][Wallpaper][org.kde.image][General]
-Image=file:///usr/share/wallpapers/Ravana/
+Image=file:///usr/share/wallpapers/Ravana/contents/quiet.jpg

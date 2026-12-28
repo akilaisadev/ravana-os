@@ -2,19 +2,34 @@
 BlurStrength=12
 NoiseStrength=0
 
+[Desktops]
+Number=10
+Rows=1
+Name_1=Home
+Name_2=Web
+Name_3=Work
+Name_4=Study
+Name_5=Code
+Name_6=Chat
+Name_7=Music
+Name_8=Photos
+Name_9=Play
+Name_10=Spare
+
 [Effect-overview]
 BorderActivate=9
 
 [ElectricBorders]
-TopLeft=Overview
+TopLeft=None
 
 [Plugins]
-blurEnabled=true
-contrastEnabled=true
+blurEnabled=false
+contrastEnabled=false
 kwin4_effect_squashEnabled=false
 kwin4_effect_translucencyEnabled=false
 magiclampEnabled=true
-overviewEnabled=true
+overviewEnabled=false
+ravana-tenEnabled=true
 squashEnabled=false
 wobblywindowsEnabled=false
 
@@ -24,7 +39,8 @@ Placement=Centered
 
 [org.kde.kdecoration2]
 BorderSize=Normal
-ButtonsOnLeft=XIA
-ButtonsOnRight=
-library=org.kde.breeze
-theme=Breeze
+BorderSizeAuto=false
+ButtonsOnLeft=
+ButtonsOnRight=IAX
+library=org.kde.kwin.aurorae
+theme=kwin4_decoration_qml_ravana

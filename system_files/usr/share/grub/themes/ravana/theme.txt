@@ -1,0 +1,46 @@
+# Ravana OS start menu. With Secure Boot on, GRUB only allows its own font.
+title-text: ""
+desktop-color: "#000000"
+terminal-font: "Unifont Regular 16"
+terminal-left: "10%"
+terminal-top: "10%"
+terminal-width: "80%"
+terminal-height: "80%"
+
++ image {
+    left = 50%-74
+    top = 18%
+    width = 148
+    height = 148
+    file = "crown.png"
+}
+
++ boot_menu {
+    left = 50%-260
+    top = 18%+188
+    width = 520
+    height = 80%-188
+    item_font = "Inter Regular 18"
+    item_color = "#A6A6AF"
+    selected_item_font = "Inter Regular 18"
+    selected_item_color = "#FFFFFF"
+    selected_item_pixmap_style = "select_*.png"
+    item_height = 40
+    item_padding = 14
+    item_spacing = 4
+    icon_width = 0
+    icon_height = 0
+    item_icon_space = 0
+    scrollbar = false
+}
+
++ label {
+    id = "__timeout__"
+    left = 0
+    top = 100%-52
+    width = 100%
+    align = "center"
+    font = "Inter Regular 14"
+    color = "#8A8A94"
+    text = "Starting in %d. Press an arrow key to choose."
+}

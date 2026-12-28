@@ -1,0 +1,9 @@
+#!/bin/sh
+# What the start menu's "Go back" needs before the disk is in use
+[ "$1" = prereqs ] && { echo; exit 0; }
+. /usr/share/initramfs-tools/hook-functions
+[ -x /usr/bin/btrfs ] || exit 0
+copy_exec /usr/bin/btrfs /bin
+# its own name: the built-in mv can't swap two folders in one step
+copy_exec /usr/bin/mv /bin/mv-swap
+manual_add_modules btrfs

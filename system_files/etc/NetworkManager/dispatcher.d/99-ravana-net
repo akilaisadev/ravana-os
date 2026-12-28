@@ -1,10 +1,15 @@
 #!/bin/sh
-# Re-apply Ravana OS Gaming Ping Booster, Meeting Call Stabilizer, and DNS profile
-# cleanly when interfaces connect, switch Wi-Fi <-> Ethernet, or resume from sleep.
+# Keep the chosen priority and DNS on every new connection, and repair one that stops working.
+[ "${1:-}" = lo ] && exit 0
 case "${2:-}" in
-    up|vpn-up|connectivity-change)
-        [ "${1:-}" = "lo" ] && exit 0
-        exec /usr/local/bin/ravana-net --apply-saved
+    up|vpn-up)
+        /usr/local/bin/ravana-net --apply-saved
         ;;
+    connectivity-change) ;;
+    down)
+        [ -d "/sys/class/net/$1/wireless" ] || exit 0
+        systemctl stop --no-block ravana-net-check.timer
+        ;;
+    *) exit 0 ;;
 esac
-exit 0
+systemctl start --no-block ravana-net-repair.service

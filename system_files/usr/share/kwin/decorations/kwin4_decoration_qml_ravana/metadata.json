@@ -1,0 +1,10 @@
+{
+    "KPackageStructure": "KWin/Decoration",
+    "KPlugin": {
+        "Authors": [{ "Name": "NVYLO" }],
+        "Description": "Rounded, solid window frames that follow the night and day colours",
+        "Id": "kwin4_decoration_qml_ravana",
+        "License": "GPL-2.0-or-later",
+        "Name": "Ravana"
+    }
+}
